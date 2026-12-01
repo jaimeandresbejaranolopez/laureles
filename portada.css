@@ -36,6 +36,10 @@
   backdrop-filter:blur(10px);opacity:0;transition:opacity .35s}
 .ptBarLogo{position:absolute;left:max(16px,calc(50% - 600px));top:9px;height:48px;opacity:0;transform:translateY(-6px);transition:.35s var(--pt-ease)}
 .ptBarB{position:absolute;right:max(16px,calc(50% - 600px));top:12px;display:flex;align-items:center;gap:10px;opacity:0;transform:translateY(-6px);transition:.35s var(--pt-ease);pointer-events:none}
+/* invisible, la franja de la barra (y su logo) se tragaba los clics del selector
+   de idioma del hero, que vive justo debajo: sólo recibe clics cuando se ve */
+.ptBar::before,.ptBarLogo{pointer-events:none}
+.ptBar.on::before,.ptBar.on .ptBarLogo{pointer-events:auto}
 .ptBar.on::before{opacity:1}.ptBar.on .ptBarLogo,.ptBar.on .ptBarB{opacity:1;transform:none}.ptBar.on .ptBarB{pointer-events:auto}
 .ptBarB .ptPri{background:var(--pt-forest);color:var(--pt-on);padding:10px 18px;font-size:13.5px}
 .ptBarB .ptPri:hover{background:var(--pt-forest-2)}

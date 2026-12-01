@@ -476,6 +476,9 @@ function pintar(){
   raiz.querySelectorAll(".ptLang button").forEach(b=>b.addEventListener("click", ()=>{
     const o = wel.querySelector('.wel .langs button[data-l="'+b.dataset.l+'"]');
     if(o) o.click(); else if(window.ANALISIS) ANALISIS.idioma(b.dataset.l);
+    /* el idioma ya cambió: se repinta de una vez, sin esperar al temporizador
+       (con el mapa dibujando detrás, el setTimeout llegaba segundos tarde) */
+    pintar();
     setTimeout(pintar, 30);
   }));
   barra();

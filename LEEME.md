@@ -67,7 +67,7 @@ Para que un cambio lo vean todos hay que crear los usuarios en Supabase.
 ## Plano 039 · 86 lotes
 
 Todo el paquete corre sobre el **plano 039 del 09/09/2026**: 86 lotes numerados
-1 a 86, 300.356 m² en lotes, 231.684 m² útiles y 68.672 m² de protección dentro
+1 a 86, 299.491 m² en lotes, 231.142 m² útiles y 68.349 m² de protección dentro
 de lotes. El lindero sigue cerrando en 369.937,53 m².
 
 **Los estados quedaron todos en DISPONIBLE.** La numeración cambió entre el 038 y
