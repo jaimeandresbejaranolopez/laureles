@@ -81,7 +81,7 @@ function datos(){
   const et = [];
   if(F.length && pu && pp){
     for(let e=1;e<=6;e++){ if(pu[e]==null || pp[e]==null) continue;
-      const v = F.map(p=>p.area_util_m2*pu[e] + p.area_proteccion_m2*pp[e] + (typeof window.ajusteLote==="function" ? window.ajusteLote(p.lote,e) : 0));
+      const v = F.map(p=>p.area_util_m2*(typeof window.utilLote==="function" ? window.utilLote(p.lote,e) : pu[e]) + p.area_proteccion_m2*pp[e] + (typeof window.ajusteLote==="function" ? window.ajusteLote(p.lote,e) : 0));
       et.push({n:e, min:Math.min(...v), max:Math.max(...v), mu:pu[e], mp:pp[e], ini:ini[e]!=null?ini[e]:1});
     }
   }

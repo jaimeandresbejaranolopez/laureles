@@ -5029,7 +5029,7 @@ function hojaComercialPDF(n,L,V){
     if(actual){ col([241,234,217]).rect(M-6,y-9,595.28-2*M+12,20); }
     col(actual?V.forest:V.ink).texto(xEt,y,etq(E),9,"F2");
     col(V.muted).texto(xFp,y,T(E.d),7.2,"F1");
-    col(actual?V.forest:V.ink).textoD(rUt,y,fmtCOP(PV[E.n]),8,actual?"F2":"F1");
+    col(actual?V.forest:V.ink).textoD(rUt,y,fmtCOP((typeof window.utilLote==="function" ? window.utilLote(L.n,E.n) : PV[E.n])),8,actual?"F2":"F1");
     col(actual?V.forest:V.ink).textoD(rPr,y,fmtCOP(PR[E.n]),8,actual?"F2":"F1");
     col(actual?V.forest:V.ink).textoD(rPre,y,fmtCOP(v),9.4,actual?"F2":"F1");
     col(V.muted).textoD(rBr,y,fmtCOP(v/L.at),8,"F1");
@@ -5144,15 +5144,15 @@ function hojaComercialPDF(n,L,V){
      debajo: la banda arranca en 841,89−46 y por debajo de ahí no se imprime. */
   const NOTA1 = TT(
       "Los precios salen del valor por m² del proyecto: "+fmtCOP(PR[state.etapa])+" por m² de área "+
-      "protegida y "+fmtCOP(PV[state.etapa])+" por m² de área útil"+(esPub()?"":" en la etapa "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", "+
+      "protegida y "+fmtCOP((typeof window.utilLote==="function" ? window.utilLote(L.n,state.etapa) : PV[state.etapa]))+" por m² de área útil"+(esPub()?"":" en la etapa "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", "+
       "aplicados sobre las áreas del cuadro del plano 039. El área protegida se paga distinto porque no se "+
       "puede construir ni talar allí, pero sí hace parte del lote y de su valor de paisaje.",
       "Prices come from the project's value per m²: "+fmtCOP(PR[state.etapa])+" per m² of protected area and "+
-      fmtCOP(PV[state.etapa])+" per m² of usable area"+(esPub()?"":" at stage "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", applied to the areas "+
+      fmtCOP((typeof window.utilLote==="function" ? window.utilLote(L.n,state.etapa) : PV[state.etapa]))+" per m² of usable area"+(esPub()?"":" at stage "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", applied to the areas "+
       "in the schedule of drawing 039. Protected area is priced differently because nothing can be built or "+
       "cleared there, but it is still part of the lot and of its landscape value.",
       "Les prix viennent de la valeur au m² du projet : "+fmtCOP(PR[state.etapa])+" par m² de surface "+
-      "protégée et "+fmtCOP(PV[state.etapa])+" par m² de surface utile"+(esPub()?"":" à la phase "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", "+
+      "protégée et "+fmtCOP((typeof window.utilLote==="function" ? window.utilLote(L.n,state.etapa) : PV[state.etapa]))+" par m² de surface utile"+(esPub()?"":" à la phase "+(ETAPAS.find(x=>x.n===state.etapa)||ETAPAS[0]).l)+", "+
       "appliqués aux surfaces du tableau du plan 039. La surface protégée est valorisée différemment parce "+
       "qu'on ne peut ni y construire ni y couper, mais elle fait partie du lot et de sa valeur de paysage.");
   const NOTA2 = TT(
