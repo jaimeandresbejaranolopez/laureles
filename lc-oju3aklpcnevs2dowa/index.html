@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261201c">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261203a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261201c">
-<link rel="stylesheet" href="portada.css?v=20261201c">
-<link rel="stylesheet" href="analisis.css?v=20261201c">
+<link rel="stylesheet" href="armazon.css?v=20261203a">
+<link rel="stylesheet" href="portada.css?v=20261203a">
+<link rel="stylesheet" href="analisis.css?v=20261203a">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -927,7 +927,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261201c"></script>
+<script src="maplibre-gl.js?v=20261203a"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -949,7 +949,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261201c"></script>
+<script src="lotes.js?v=20261203a"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -1030,12 +1030,13 @@ const AJUSTE_LOTES = new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20
 const AJUSTE_VALOR = 30000000;
 const ajusteLote = (n,e) => (AJUSTE_LOTES.has(+n) && (+e===3 || +e===4)) ? AJUSTE_VALOR : 0;
 window.ajusteLote = ajusteLote;
-/* 01/12/2026 — decisión de Jaime Bejarano: estos lotes disponibles pasan a $198.000 el m² útil
-   (más el valor adicional de $30.000.000 que ya tenían). Precios resultantes, con las áreas del
-   cuadro final: 1 $653.898.000 · 6 $662.808.000 · 7 $672.906.000 · 8 $673.104.000 · 12 $678.252.000 ·
-   13 $701.220.000 · 16 $657.858.000 · 60 $664.590.000 · 61 $645.384.000 · 62 $660.036.000 ·
-   63 $674.688.000 · 64 $710.724.000. Ninguno tiene área de protección. */
-const UTIL_LOTE = {1:198000,6:198000,7:198000,8:198000,12:198000,13:198000,16:198000,60:198000,61:198000,62:198000,63:198000,64:198000};
+/* 03/12/2026 — decisión de Jaime Bejarano: estos lotes disponibles pasan a $216.000 el m² útil
+   (antes $198.000 desde el 01/12/2026), más el valor adicional de $30.000.000 que ya tenían.
+   Precios resultantes, con las áreas del cuadro final: 1 $710.616.000 · 6 $720.336.000 ·
+   7 $731.352.000 · 8 $731.568.000 · 12 $737.184.000 · 13 $762.240.000 · 16 $714.936.000 ·
+   60 $722.280.000 · 61 $701.328.000 · 62 $717.312.000 · 63 $733.296.000 · 64 $772.608.000.
+   Ninguno tiene área de protección. */
+const UTIL_LOTE = {1:216000,6:216000,7:216000,8:216000,12:216000,13:216000,16:216000,60:216000,61:216000,62:216000,63:216000,64:216000};
 const utilLote = (n,e) => (+e===4 && UTIL_LOTE[+n]!=null) ? UTIL_LOTE[+n] : PRECIO_UTIL[e];
 window.utilLote = utilLote;
 const esEquipoYa = ()=>{ try{ return ROL.esVentas(); }catch(e){ return false; } };
@@ -3485,29 +3486,29 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261201c"></script>
-<script src="datos-terreno.js?v=20261201c"></script>
-<script src="datos-logo.js?v=20261201c"></script>
-<script src="adaptador.js?v=20261201c"></script>
-<script src="analisis.js?v=20261201c"></script>
-<script src="datos-via.js?v=20261201c"></script>
-<script src="datos-entrada.js?v=20261201c"></script>
-<script src="r3d.js?v=20261201c"></script>
-<script src="datos-arboles.js?v=20261201c"></script>
-<script src="paisaje.js?v=20261201c"></script>
-<script src="recorrido.js?v=20261201c"></script>
-<script src="maqueta.js?v=20261201c"></script>
-<script src="visor360.js?v=20261201c"></script>
-<script src="vuelo.js?v=20261201c"></script>
-<script src="sitios-iconos.js?v=20261201c"></script>
-<script src="armazon.js?v=20261201c"></script>
-<script src="acceso.js?v=20261201c"></script>
-<script src="portada.js?v=20261201c"></script>
-<script src="ia.js?v=20261201c"></script>
-<script src="panel.js?v=20261201c"></script>
-<script src="gerencia.js?v=20261201c"></script>
-<script src="comparador.js?v=20261201c"></script>
-<script src="ayuda.js?v=20261201c"></script>
+<script src="datos-analisis.js?v=20261203a"></script>
+<script src="datos-terreno.js?v=20261203a"></script>
+<script src="datos-logo.js?v=20261203a"></script>
+<script src="adaptador.js?v=20261203a"></script>
+<script src="analisis.js?v=20261203a"></script>
+<script src="datos-via.js?v=20261203a"></script>
+<script src="datos-entrada.js?v=20261203a"></script>
+<script src="r3d.js?v=20261203a"></script>
+<script src="datos-arboles.js?v=20261203a"></script>
+<script src="paisaje.js?v=20261203a"></script>
+<script src="recorrido.js?v=20261203a"></script>
+<script src="maqueta.js?v=20261203a"></script>
+<script src="visor360.js?v=20261203a"></script>
+<script src="vuelo.js?v=20261203a"></script>
+<script src="sitios-iconos.js?v=20261203a"></script>
+<script src="armazon.js?v=20261203a"></script>
+<script src="acceso.js?v=20261203a"></script>
+<script src="portada.js?v=20261203a"></script>
+<script src="ia.js?v=20261203a"></script>
+<script src="panel.js?v=20261203a"></script>
+<script src="gerencia.js?v=20261203a"></script>
+<script src="comparador.js?v=20261203a"></script>
+<script src="ayuda.js?v=20261203a"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");
