@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261203b">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261203c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261203b">
-<link rel="stylesheet" href="portada.css?v=20261203b">
-<link rel="stylesheet" href="analisis.css?v=20261203b">
+<link rel="stylesheet" href="armazon.css?v=20261203c">
+<link rel="stylesheet" href="portada.css?v=20261203c">
+<link rel="stylesheet" href="analisis.css?v=20261203c">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -83,36 +83,42 @@ header #logoC21{display:none}
    no pierda enlaces, los enlaces se aprietan un poco; por debajo de 1440 px queda sólo en la barra de fondos. */
 /* 03/12/2026 — botón de WhatsApp de acceso directo en el mapa. Usa abrirWhatsApp(): el número
    no está en la página, lo resuelve la función del servidor (laureles-wa). Si hay un lote abierto,
-   el mensaje lo menciona. */
+   el mensaje lo menciona. Brilla igual que el botón "mapa dinámico" de la portada (color que se
+   mueve, halo difuso y sombra que respira), pero en los verdes de WhatsApp con un toque dorado. */
 .waFab{position:absolute;right:84px;bottom:14px;z-index:6;display:flex;align-items:center;gap:10px;
-  padding:5px 18px 5px 5px;border-radius:999px;border:1px solid var(--line);
-  background:rgba(255,253,248,.95);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  box-shadow:var(--sombra);cursor:pointer;color:var(--ink);font:inherit;text-align:left;
-  transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
-.waFab .waIc{position:relative;width:40px;height:40px;border-radius:50%;background:#25D366;
-  display:grid;place-items:center;flex:none;box-shadow:inset 0 -2px 0 rgba(0,0,0,.08)}
-.waFab .waIc svg{width:23px;height:23px;fill:#fff;display:block}
+  padding:5px 20px 5px 5px;border-radius:999px;border:0;isolation:isolate;cursor:pointer;font:inherit;text-align:left;
+  color:#10301B;background:linear-gradient(110deg,#25D366 0%,#A8EEC0 18%,#EAD9A6 36%,#3CCB77 54%,#1EA956 72%,#25D366 90%);
+  background-size:300% 100%;animation:waFluye 7s linear infinite,waBrillo 3.2s ease-in-out infinite;
+  box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 10px 28px rgba(37,211,102,.32);
+  transition:transform .22s ease}
+.waFab::after{content:"";position:absolute;inset:-3px;border-radius:inherit;z-index:-1;pointer-events:none;
+  background:inherit;background-size:300% 100%;filter:blur(14px);opacity:.55;animation:inherit}
+.waFab .waIc{position:relative;width:40px;height:40px;border-radius:50%;background:#fff;
+  display:grid;place-items:center;flex:none;box-shadow:0 2px 6px rgba(16,48,27,.18)}
+.waFab .waIc svg{width:23px;height:23px;fill:#1EA956;display:block}
 .waFab .waIc::after{content:"";position:absolute;inset:-5px;border-radius:50%;
-  border:2px solid rgba(37,211,102,.5);animation:waPulso 2.8s ease-out infinite;pointer-events:none}
+  border:2px solid rgba(255,255,255,.8);animation:waPulso 2.8s ease-out infinite;pointer-events:none}
 .waFab .waTx{display:flex;flex-direction:column;line-height:1.2}
-.waFab .waTx b{font-size:13.5px;font-weight:700;color:var(--forest);letter-spacing:.01em}
-.waFab .waTx span{font-size:11px;color:var(--muted);white-space:nowrap}
-.waFab:hover{transform:translateY(-2px);border-color:#25D366;box-shadow:0 2px 4px rgba(28,34,27,.06),0 14px 30px rgba(28,34,27,.16)}
-.waFab:active{transform:translateY(0)}
-.waFab:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.waFab .waTx b{font-size:13.5px;font-weight:800;color:#10301B;letter-spacing:.01em}
+.waFab .waTx span{font-size:11px;color:rgba(16,48,27,.8);white-space:nowrap;font-weight:600}
+.waFab:hover{transform:translateY(-2px) scale(1.03)}
+.waFab:active{transform:translateY(0) scale(1)}
+.waFab:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+@keyframes waFluye{from{background-position:0% 50%}to{background-position:300% 50%}}
+@keyframes waBrillo{0%,100%{box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 10px 28px rgba(37,211,102,.30)}
+  50%{box-shadow:0 0 0 1px rgba(255,255,255,.4) inset,0 14px 44px rgba(37,211,102,.55)}}
 @keyframes waPulso{0%{transform:scale(.88);opacity:.95}70%{transform:scale(1.32);opacity:0}100%{transform:scale(1.32);opacity:0}}
-@media (prefers-reduced-motion:reduce){ .waFab .waIc::after{animation:none} .waFab{transition:none} }
+@media (prefers-reduced-motion:reduce){ .waFab,.waFab::after,.waFab .waIc::after{animation:none} .waFab{transition:none} }
 body.hoja-abierta .waFab, body.enRecorrido .waFab, main.maqueta .waFab, .stage.maqueta .waFab{display:none!important}
-@media (max-width:1180px) and (min-width:901px){
-  .waFab{padding:4px;gap:0}
+/* pantallas medianas y celular: sólo el círculo, con el anillo de color brillando alrededor */
+@media (max-width:1180px){
+  .waFab{padding:5px;gap:0;border-radius:50%}
   .waFab .waTx{display:none}
 }
 @media (max-width:900px){
-  .waFab{right:12px;bottom:100px;padding:0;gap:0;border:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-  .waFab .waIc{width:56px;height:56px;box-shadow:0 6px 18px rgba(20,40,25,.28)}
-  .waFab .waIc svg{width:30px;height:30px}
-  .waFab .waTx{display:none}
-  .waFab:hover{transform:none;box-shadow:none}
+  .waFab{right:12px;bottom:100px;padding:6px}
+  .waFab .waIc{width:48px;height:48px}
+  .waFab .waIc svg{width:28px;height:28px}
 }
 @media (min-width:1440px){
   header #logoC21{display:block;height:22px;width:auto;flex:none;opacity:.9;padding-left:14px;border-left:1px solid var(--line)}
@@ -964,7 +970,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261203b"></script>
+<script src="maplibre-gl.js?v=20261203c"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -986,7 +992,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261203b"></script>
+<script src="lotes.js?v=20261203c"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -3523,29 +3529,29 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261203b"></script>
-<script src="datos-terreno.js?v=20261203b"></script>
-<script src="datos-logo.js?v=20261203b"></script>
-<script src="adaptador.js?v=20261203b"></script>
-<script src="analisis.js?v=20261203b"></script>
-<script src="datos-via.js?v=20261203b"></script>
-<script src="datos-entrada.js?v=20261203b"></script>
-<script src="r3d.js?v=20261203b"></script>
-<script src="datos-arboles.js?v=20261203b"></script>
-<script src="paisaje.js?v=20261203b"></script>
-<script src="recorrido.js?v=20261203b"></script>
-<script src="maqueta.js?v=20261203b"></script>
-<script src="visor360.js?v=20261203b"></script>
-<script src="vuelo.js?v=20261203b"></script>
-<script src="sitios-iconos.js?v=20261203b"></script>
-<script src="armazon.js?v=20261203b"></script>
-<script src="acceso.js?v=20261203b"></script>
-<script src="portada.js?v=20261203b"></script>
-<script src="ia.js?v=20261203b"></script>
-<script src="panel.js?v=20261203b"></script>
-<script src="gerencia.js?v=20261203b"></script>
-<script src="comparador.js?v=20261203b"></script>
-<script src="ayuda.js?v=20261203b"></script>
+<script src="datos-analisis.js?v=20261203c"></script>
+<script src="datos-terreno.js?v=20261203c"></script>
+<script src="datos-logo.js?v=20261203c"></script>
+<script src="adaptador.js?v=20261203c"></script>
+<script src="analisis.js?v=20261203c"></script>
+<script src="datos-via.js?v=20261203c"></script>
+<script src="datos-entrada.js?v=20261203c"></script>
+<script src="r3d.js?v=20261203c"></script>
+<script src="datos-arboles.js?v=20261203c"></script>
+<script src="paisaje.js?v=20261203c"></script>
+<script src="recorrido.js?v=20261203c"></script>
+<script src="maqueta.js?v=20261203c"></script>
+<script src="visor360.js?v=20261203c"></script>
+<script src="vuelo.js?v=20261203c"></script>
+<script src="sitios-iconos.js?v=20261203c"></script>
+<script src="armazon.js?v=20261203c"></script>
+<script src="acceso.js?v=20261203c"></script>
+<script src="portada.js?v=20261203c"></script>
+<script src="ia.js?v=20261203c"></script>
+<script src="panel.js?v=20261203c"></script>
+<script src="gerencia.js?v=20261203c"></script>
+<script src="comparador.js?v=20261203c"></script>
+<script src="ayuda.js?v=20261203c"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");
