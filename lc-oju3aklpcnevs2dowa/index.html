@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261203a">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261203b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261203a">
-<link rel="stylesheet" href="portada.css?v=20261203a">
-<link rel="stylesheet" href="analisis.css?v=20261203a">
+<link rel="stylesheet" href="armazon.css?v=20261203b">
+<link rel="stylesheet" href="portada.css?v=20261203b">
+<link rel="stylesheet" href="analisis.css?v=20261203b">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -81,6 +81,39 @@ header #logoC21{display:none}
 .fondos .c21 img{height:18px;width:auto;display:block;opacity:.9}
 /* 01/12/2026: también al lado del logo de Laureles en escritorio. Para que el menú
    no pierda enlaces, los enlaces se aprietan un poco; por debajo de 1440 px queda sólo en la barra de fondos. */
+/* 03/12/2026 — botón de WhatsApp de acceso directo en el mapa. Usa abrirWhatsApp(): el número
+   no está en la página, lo resuelve la función del servidor (laureles-wa). Si hay un lote abierto,
+   el mensaje lo menciona. */
+.waFab{position:absolute;right:84px;bottom:14px;z-index:6;display:flex;align-items:center;gap:10px;
+  padding:5px 18px 5px 5px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(255,253,248,.95);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:var(--sombra);cursor:pointer;color:var(--ink);font:inherit;text-align:left;
+  transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.waFab .waIc{position:relative;width:40px;height:40px;border-radius:50%;background:#25D366;
+  display:grid;place-items:center;flex:none;box-shadow:inset 0 -2px 0 rgba(0,0,0,.08)}
+.waFab .waIc svg{width:23px;height:23px;fill:#fff;display:block}
+.waFab .waIc::after{content:"";position:absolute;inset:-5px;border-radius:50%;
+  border:2px solid rgba(37,211,102,.5);animation:waPulso 2.8s ease-out infinite;pointer-events:none}
+.waFab .waTx{display:flex;flex-direction:column;line-height:1.2}
+.waFab .waTx b{font-size:13.5px;font-weight:700;color:var(--forest);letter-spacing:.01em}
+.waFab .waTx span{font-size:11px;color:var(--muted);white-space:nowrap}
+.waFab:hover{transform:translateY(-2px);border-color:#25D366;box-shadow:0 2px 4px rgba(28,34,27,.06),0 14px 30px rgba(28,34,27,.16)}
+.waFab:active{transform:translateY(0)}
+.waFab:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+@keyframes waPulso{0%{transform:scale(.88);opacity:.95}70%{transform:scale(1.32);opacity:0}100%{transform:scale(1.32);opacity:0}}
+@media (prefers-reduced-motion:reduce){ .waFab .waIc::after{animation:none} .waFab{transition:none} }
+body.hoja-abierta .waFab, body.enRecorrido .waFab, main.maqueta .waFab, .stage.maqueta .waFab{display:none!important}
+@media (max-width:1180px) and (min-width:901px){
+  .waFab{padding:4px;gap:0}
+  .waFab .waTx{display:none}
+}
+@media (max-width:900px){
+  .waFab{right:12px;bottom:100px;padding:0;gap:0;border:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .waFab .waIc{width:56px;height:56px;box-shadow:0 6px 18px rgba(20,40,25,.28)}
+  .waFab .waIc svg{width:30px;height:30px}
+  .waFab .waTx{display:none}
+  .waFab:hover{transform:none;box-shadow:none}
+}
 @media (min-width:1440px){
   header #logoC21{display:block;height:22px;width:auto;flex:none;opacity:.9;padding-left:14px;border-left:1px solid var(--line)}
   header nav button{padding:10px 8px;letter-spacing:.08em}
@@ -722,6 +755,10 @@ body.baseClara .rotCota{color:#6B5C38;
       <button data-f="oscuro">Oscuro</button>
       <span class="c21" title="Comercializa Century 21 DAB"><img src="medios/logo_c21dab.png" alt="Comercializa Century 21 DAB" width="78" height="18"></span>
     </div>
+    <button class="waFab" id="waFab" type="button" aria-label="Escribir por WhatsApp" title="Escribir por WhatsApp">
+      <span class="waIc" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16.03 3C8.87 3 3.05 8.8 3.05 15.94c0 2.28.6 4.51 1.74 6.47L3 29l6.77-1.77a12.98 12.98 0 0 0 6.26 1.6h.01c7.16 0 12.98-5.8 12.98-12.94C29.02 8.8 23.19 3 16.03 3Zm0 23.66h-.01a10.8 10.8 0 0 1-5.5-1.5l-.4-.23-4.02 1.05 1.07-3.91-.26-.4a10.7 10.7 0 0 1-1.65-5.73c0-5.94 4.84-10.77 10.78-10.77 5.94 0 10.77 4.83 10.77 10.77 0 5.94-4.84 10.72-10.78 10.72Zm5.91-8.04c-.32-.16-1.92-.95-2.22-1.05-.3-.11-.51-.16-.73.16-.22.32-.84 1.05-1.03 1.27-.19.21-.38.24-.7.08-.32-.16-1.37-.5-2.6-1.6-.96-.86-1.61-1.91-1.8-2.23-.19-.32-.02-.5.14-.66.15-.14.32-.37.48-.56.16-.19.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.73-1.75-1-2.4-.26-.63-.53-.54-.73-.55h-.62c-.21 0-.56.08-.86.4-.3.32-1.13 1.1-1.13 2.69 0 1.58 1.16 3.11 1.32 3.33.16.21 2.28 3.47 5.52 4.87.77.33 1.37.53 1.84.68.77.25 1.48.21 2.03.13.62-.09 1.92-.78 2.19-1.54.27-.76.27-1.41.19-1.54-.08-.13-.29-.21-.62-.37Z"/></svg></span>
+      <span class="waTx"><b>WhatsApp</b><span>Escríbenos ahora</span></span>
+    </button>
     <div class="aviso" id="aviso"></div>
   </main>
 </div>
@@ -927,7 +964,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261203a"></script>
+<script src="maplibre-gl.js?v=20261203b"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -949,7 +986,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261203a"></script>
+<script src="lotes.js?v=20261203b"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -3486,35 +3523,66 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261203a"></script>
-<script src="datos-terreno.js?v=20261203a"></script>
-<script src="datos-logo.js?v=20261203a"></script>
-<script src="adaptador.js?v=20261203a"></script>
-<script src="analisis.js?v=20261203a"></script>
-<script src="datos-via.js?v=20261203a"></script>
-<script src="datos-entrada.js?v=20261203a"></script>
-<script src="r3d.js?v=20261203a"></script>
-<script src="datos-arboles.js?v=20261203a"></script>
-<script src="paisaje.js?v=20261203a"></script>
-<script src="recorrido.js?v=20261203a"></script>
-<script src="maqueta.js?v=20261203a"></script>
-<script src="visor360.js?v=20261203a"></script>
-<script src="vuelo.js?v=20261203a"></script>
-<script src="sitios-iconos.js?v=20261203a"></script>
-<script src="armazon.js?v=20261203a"></script>
-<script src="acceso.js?v=20261203a"></script>
-<script src="portada.js?v=20261203a"></script>
-<script src="ia.js?v=20261203a"></script>
-<script src="panel.js?v=20261203a"></script>
-<script src="gerencia.js?v=20261203a"></script>
-<script src="comparador.js?v=20261203a"></script>
-<script src="ayuda.js?v=20261203a"></script>
+<script src="datos-analisis.js?v=20261203b"></script>
+<script src="datos-terreno.js?v=20261203b"></script>
+<script src="datos-logo.js?v=20261203b"></script>
+<script src="adaptador.js?v=20261203b"></script>
+<script src="analisis.js?v=20261203b"></script>
+<script src="datos-via.js?v=20261203b"></script>
+<script src="datos-entrada.js?v=20261203b"></script>
+<script src="r3d.js?v=20261203b"></script>
+<script src="datos-arboles.js?v=20261203b"></script>
+<script src="paisaje.js?v=20261203b"></script>
+<script src="recorrido.js?v=20261203b"></script>
+<script src="maqueta.js?v=20261203b"></script>
+<script src="visor360.js?v=20261203b"></script>
+<script src="vuelo.js?v=20261203b"></script>
+<script src="sitios-iconos.js?v=20261203b"></script>
+<script src="armazon.js?v=20261203b"></script>
+<script src="acceso.js?v=20261203b"></script>
+<script src="portada.js?v=20261203b"></script>
+<script src="ia.js?v=20261203b"></script>
+<script src="panel.js?v=20261203b"></script>
+<script src="gerencia.js?v=20261203b"></script>
+<script src="comparador.js?v=20261203b"></script>
+<script src="ayuda.js?v=20261203b"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");
   m.addEventListener("click", e=>{ if(e.target===m && window.ANALISIS) ANALISIS.cerrar(); });
   addEventListener("keydown", e=>{ if(e.key==="Escape" && !m.hidden && window.ANALISIS) ANALISIS.cerrar(); });
   /* el selector de idioma vive ahora en el armazón (armazon.js) */
+})();
+</script>
+<script>
+/* botón de WhatsApp del mapa (03/12/2026) */
+(()=>{
+  const b = document.getElementById("waFab"); if(!b) return;
+  const TX = {
+    es:{sub:"Escríbenos ahora", aria:"Escribir por WhatsApp",
+        lote:n=>"Hola, estoy viendo el lote "+n+" en el mapa de Laureles Campestre y quiero más información.",
+        gen:"Hola, estoy viendo el mapa de Laureles Campestre y quiero más información."},
+    en:{sub:"Message us now", aria:"Message us on WhatsApp",
+        lote:n=>"Hi, I'm looking at lot "+n+" on the Laureles Campestre map and I'd like more information.",
+        gen:"Hi, I'm looking at the Laureles Campestre map and I'd like more information."},
+    fr:{sub:"Écrivez-nous", aria:"Nous écrire sur WhatsApp",
+        lote:n=>"Bonjour, je regarde le lot "+n+" sur la carte de Laureles Campestre et je voudrais plus d'informations.",
+        gen:"Bonjour, je regarde la carte de Laureles Campestre et je voudrais plus d'informations."}
+  };
+  const lang = ()=>{ try{ const l = window.ANALISIS && ANALISIS.lang ? ANALISIS.lang() : "es"; return TX[l] ? l : "es"; }catch(e){ return "es"; } };
+  const pintar = ()=>{ const t = TX[lang()]; b.querySelector(".waTx span").textContent = t.sub; b.setAttribute("aria-label", t.aria); b.title = t.aria; };
+  /* el lote abierto: S.sel cuando se toca en el mapa; la ficha abierta desde el buscador no lo marca */
+  let ultimo = null;
+  const pf = window.pintarFicha;
+  if(typeof pf === "function") window.pintarFicha = function(n){ ultimo = n; return pf.apply(this, arguments); };
+  b.addEventListener("click", ()=>{
+    const t = TX[lang()]; let n = null;
+    try{ if(typeof S !== "undefined" && S && S.sel != null) n = S.sel; }catch(e){}
+    if(n == null){ const f = document.getElementById("ficha"); if(f && f.classList.contains("on") && ultimo != null) n = ultimo; }
+    if(typeof window.abrirWhatsApp === "function") window.abrirWhatsApp(n != null ? t.lote(n) : t.gen);
+  });
+  document.addEventListener("click", ev=>{ if(ev.target.closest && ev.target.closest("[data-l]")) setTimeout(pintar, 60); });
+  pintar();
 })();
 </script>
 </body>
