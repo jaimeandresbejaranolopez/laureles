@@ -83,9 +83,8 @@ window.SITIO_ICONO = (()=>{
 })();
 
 /* -----------------------------------------------------------------------------
-   03/12/2026 — las viñetas se mueven: al pasar el mouse por una tarjeta (o al
-   tocarla en el celular) se anima su dibujo; y cada pocos segundos una tarjeta
-   se anima sola, por turnos, para que el visitante vea que están vivas.
+   03/12/2026 — las viñetas se mueven sólo cuando el puntero está sobre una
+   tarjeta (o al tocarla en el celular). No se animan solas.
    Con "reducir movimiento" activado no se anima nada.
    ----------------------------------------------------------------------------- */
 (()=>{
@@ -118,16 +117,6 @@ window.SITIO_ICONO = (()=>{
   const st = document.createElement("style"); st.id = "siAnim"; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
   if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  /* turnos: una tarjeta a la vez, sin tocar las que el visitante esté señalando */
-  let i = 0;
-  setInterval(()=>{
-    if(document.hidden) return;
-    const cs = [...document.querySelectorAll("#poi .c")].filter(c=>c.querySelector(".ic svg") && c.offsetParent);
-    if(!cs.length) return;
-    const c = cs[i++ % cs.length];
-    if(c.matches(":hover")) return;
-    c.classList.add("vivo"); setTimeout(()=>c.classList.remove("vivo"), 2500);
-  }, 3800);
   /* en pantallas táctiles, tocar la tarjeta también la anima */
   document.addEventListener("touchstart", ev=>{
     const c = ev.target.closest && ev.target.closest("#poi .c"); if(!c) return;
