@@ -240,7 +240,7 @@ const ACCESO = (()=>{
       '<input type="password" id="aClave" autocomplete="current-password" placeholder="••••••••">'+
       '<div class="pista" id="aErr" style="color:#A3543F"></div>'+
       '<div class="pista" style="margin-top:12px"><a href="#" id="aOlvide">'+tt("Olvidé mi contraseña","I forgot my password","J'ai oublié mon mot de passe")+'</a></div>'+
-      '<div class="pista" style="margin-top:6px"><a href="#" id="aNuevo">'+tt("Soy asesor nuevo: crear mi contraseña","New agent: create my password","Nouvel agent : créer mon mot de passe")+'</a></div>',
+      '<div class="pista" style="margin-top:6px"><a href="#" id="aNuevo">'+tt("Primera vez: crear mi contraseña","First time: create my password","Première fois : créer mon mot de passe")+'</a></div>',
       '<button class="sec" id="aAtras">'+tt("Atrás","Back","Retour")+'</button>'+
       '<button class="pri" id="aIr">'+tt("Entrar","Enter","Entrer")+'</button>');
     document.getElementById("aAtras").onclick = ()=> puerta(alTerminar);
@@ -266,9 +266,9 @@ const ACCESO = (()=>{
      laureles-alta verifica y crea la cuenta; luego se entra de una vez. */
   function formAlta(alTerminar, correo0){
     hojaBase(tt("Crear mi contraseña","Create my password","Créer mon mot de passe"),
-      '<p>'+tt("Para asesores que gerencia ya autorizó. Escribe tu correo, tu cédula y la contraseña que quieras usar.",
-               "For agents already authorised by management. Enter your email, your ID number and the password you want.",
-               "Pour les agents déjà autorisés. Saisissez votre courriel, votre numéro d'identité et le mot de passe choisi.")+'</p>'+
+      '<p>'+tt("Para asesores y propietarios que gerencia ya autorizó. Escribe tu correo, tu cédula y la contraseña que quieras usar.",
+               "For agents and owners already authorised by management. Enter your email, your ID number and the password you want.",
+               "Pour les agents et propriétaires déjà autorisés. Saisissez votre courriel, votre numéro d'identité et le mot de passe choisi.")+'</p>'+
       '<label>'+tt("Correo","Email","Courriel")+'</label>'+
       '<input type="text" id="nMail" autocomplete="username" inputmode="email" value="'+esc(correo0||"")+'">'+
       '<label>'+tt("Cédula (sólo números)","ID number (digits only)","N° d'identité (chiffres)")+'</label>'+

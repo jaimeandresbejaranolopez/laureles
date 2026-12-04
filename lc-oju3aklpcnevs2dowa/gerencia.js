@@ -2,7 +2,7 @@
    TABLERO GERENCIAL — gerencia y propietarios; cada cambio queda firmado con quién lo hizo.
    -----------------------------------------------------------------------------
    Reúne en una sola pantalla lo que hace falta para verificar el día a día:
-   · inventario: disponibles, separados y vendidos, por canal (Fajardo / C21);
+   · inventario: disponibles, separados y vendidos, por canal (Promotora Laureles Campestre / C21);
    · cartera: precio pactado, forma de pago, lo recaudado y lo que falta, lote
      por lote, con las cuotas vencidas sin pagar;
    · recaudo mes a mes: lo programado contra lo recibido, y lo que se espera
@@ -305,6 +305,7 @@ const GERENCIA = window.GERENCIA = (()=>{
 .gzTabs button .nb{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#C0392B;color:#fff;font-size:11px;line-height:18px}
 .gzL{flex:1;overflow:auto;padding:18px clamp(16px,3vw,32px) 48px}
 .gzW{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.gzW.ancho{max-width:1640px}
 .gzMsg{color:var(--muted);padding:40px 0;text-align:center;max-width:560px;margin:0 auto;line-height:1.55}
 .gzSec{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .gzSec h3{margin:0 0 2px;font-family:var(--serif);font-size:19px;font-weight:600;color:var(--forest)}
@@ -391,10 +392,31 @@ const GERENCIA = window.GERENCIA = (()=>{
 .gzDocF.ret .tx b:first-child{text-decoration:line-through}.gzDocF.ret{opacity:.7}
 .gzMas summary{cursor:pointer;font-size:12.5px;color:var(--forest);font-weight:700;padding:8px 0}
 .gzH4{margin:14px 0 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-weight:800}
-.gzTb table.gzTG{min-width:1280px}.gzTb td.dc{white-space:nowrap}
+.gzTb table.gzTG{min-width:1180px}.gzTb td.dc{white-space:nowrap}.gzTG td:nth-child(1),.gzTG td:nth-child(2){white-space:nowrap}.gzTG td:nth-child(3){min-width:150px}
 .gzMd{position:fixed;inset:0;z-index:78;background:rgba(20,26,18,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .gzMdC{width:min(620px,100%);max-height:100%;background:var(--paper);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 70px rgba(0,0,0,.35)}
 .gzMdB{padding:16px 18px 20px;overflow:auto}
+/* mapa del estado de ventas */
+.gzMapa{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:18px;align-items:start}
+.gzMapaSvg{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px}
+.gzMapaSvg svg{display:block;width:100%;height:auto;max-height:440px}
+.gzMapaSvg path{stroke:#fff;stroke-width:1.6;cursor:pointer;transition:opacity .15s}
+.gzMapaSvg path:hover{opacity:.82}
+.gzMapaSvg path.apaga{opacity:.22}
+.gzMapaSvg path.sel{stroke:#1C221B;stroke-width:5;opacity:1}
+.gzMapaSvg .nums text{font:700 16px var(--sans,sans-serif);fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:rgba(0,0,0,.25);stroke-width:2px}
+.gzMapaLado input[type=search]{width:100%;font:inherit;font-size:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.gzBusR{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.gzBusR button{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.gzBusR button:hover{border-color:var(--forest)}
+.gzMapaCard{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.gzMapaCard.vacia{color:var(--muted);font-size:13px}
+.gzMapaCard .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.gzMapaCard .hd b{font-family:var(--serif);font-size:20px;color:var(--forest)}
+.gzMapaCard dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0;font-size:13px}
+.gzMapaCard dt{color:var(--muted)}.gzMapaCard dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.gzMapaCard .mut{color:var(--muted);font-weight:400}
+@media (max-width:860px){.gzMapa{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){#gzP *{transition:none!important}}
 `;
     document.head.appendChild(s);
@@ -601,6 +623,77 @@ const GERENCIA = window.GERENCIA = (()=>{
     R.querySelectorAll("[data-dcsv]").forEach(b=>b.onclick=csvTabla);
   }
 
+  /* ------------------------------ mapa del estado de ventas ------------------------------
+     Plano pequeño con los 86 lotes pintados por estado. Se busca por número de lote o por
+     cliente; al tocar un lote se ve su resumen y se abre la ficha con todo lo cargado. */
+  let mapaSel=null, mapaCanal="todos";
+  const C_EST = {vendido:"#C0392B", separado:"#C48A2A", disponible:"#4C8862"};
+  function proyLotes(){
+    if(proyLotes.c) return proyLotes.c;
+    const k=Math.cos(4.47*Math.PI/180); let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    const polys=LOTES.features.map(f=>{ const g=f.geometry, rings=g.type==="Polygon"?[g.coordinates[0]]:g.coordinates.map(q=>q[0]);
+      const pts=rings.map(r=>r.map(([lo,la])=>{ const X=lo*k, Y=-la; if(X<x0)x0=X; if(X>x1)x1=X; if(Y<y0)y0=Y; if(Y>y1)y1=Y; return [X,Y]; }));
+      return {n:f.properties.lote, p:f.properties, pts}; });
+    const W=1000, s=W/(x1-x0), H=Math.ceil((y1-y0)*s);
+    polys.forEach(o=>{ o.d=o.pts.map(r=>"M"+r.map(([X,Y])=>((X-x0)*s).toFixed(1)+","+((Y-y0)*s).toFixed(1)).join("L")+"Z").join("");
+      let sx=0,sy=0,nn=0; o.pts[0].forEach(([X,Y])=>{ sx+=X; sy+=Y; nn++; });
+      const c=o.p.centro; o.cx=c?(c[0]*k-x0)*s:(sx/nn-x0)*s; o.cy=c?(-c[1]-y0)*s:(sy/nn-y0)*s; });
+    return proyLotes.c={polys,W,H};
+  }
+  const filaDe = n => M.filas.find(r=>r.n===n) || null;
+  const sinTilde = t => String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  function tarjetaLote(n){
+    if(!n) return '<div class="gzMapaCard vacia">Toca un lote en el plano o búscalo arriba.</div>';
+    const pr=(proyLotes().polys.find(o=>o.n===n)||{}).p; if(!pr) return '<div class="gzMapaCard vacia">No existe el lote '+n+'.</div>';
+    const r=filaDe(n), e=r?r.e:"disponible";
+    let h='<div class="gzMapaCard"><div class="hd"><b>Lote '+n+'</b><span class="gzChip '+(e==="vendido"?"ven":e==="separado"?"sep":"disp")+'">'+estadoTxt(e)+'</span></div>'+
+      '<dl><dt>Área</dt><dd>'+m2f(pr.area_m2||0)+(pr.area_proteccion_m2?' <span class="mut">('+m2f(pr.area_util_m2||0)+' útil)</span>':'')+'</dd>';
+    if(!r){ const pv=precio(pr,4); h+='<dt>Precio vigente</dt><dd>'+(pv?cop(pv):SIN)+'</dd></dl><p class="gzSub" style="margin:8px 0 0">Lote disponible: no tiene negocio ni pagos.</p></div>'; return h; }
+    const nd=docsOk()?docsDe("lote",n).length:0;
+    h+='<dt>Canal</dt><dd>'+(r.canal&&CANAL[r.canal]?esc(CANAL[r.canal].t):'Sin canal')+'</dd>'+
+      '<dt>Cliente</dt><dd>'+esc(r.cliente||"—")+'</dd>'+
+      '<dt>Valor pactado</dt><dd>'+(r.pactado?cop(r.pactado):'<span class="nd">'+SIN+'</span>')+'</dd>'+
+      '<dt>Recaudado</dt><dd>'+cop(r.recTot)+(r.pactado?' <span class="mut">('+Math.round(r.recTot/r.pactado*100)+' %)</span>':'')+'</dd>'+
+      (r.saldo!=null?'<dt>Saldo</dt><dd>'+cop(r.saldo)+'</dd>':'')+
+      '<dt>Próximo pago</dt><dd>'+(r.mora>0?'<span class="gzChip mora">Mora '+mm(r.mora)+'</span>':r.prox?mm(r.prox.valor)+' · '+mesLargo(r.prox.mes):(r.q.length?'Pagado':'Sin forma de pago'))+'</dd>'+
+      '<dt>Documentos</dt><dd>'+nd+'</dd></dl>'+
+      '<button class="gzBtn" data-lote="'+n+'">Abrir ficha: pagos y documentos</button></div>';
+    return h;
+  }
+  function seccionMapa(){
+    const P=proyLotes(), cnt={vendido:0,separado:0,disponible:0};
+    let paths="", nums="";
+    P.polys.forEach(o=>{ const r=filaDe(o.n), e=r?r.e:"disponible"; cnt[e]++;
+      const apaga = mapaCanal!=="todos" && !(r && (r.canal||"sin")===mapaCanal);
+      paths+='<path d="'+o.d+'" data-ln="'+o.n+'" fill="'+C_EST[e]+'" class="'+(apaga?'apaga ':'')+(mapaSel===o.n?'sel':'')+'"><title>Lote '+o.n+' · '+estadoTxt(e)+(r&&r.cliente?' · '+esc(r.cliente):'')+'</title></path>';
+      nums+='<text x="'+o.cx.toFixed(1)+'" y="'+o.cy.toFixed(1)+'">'+o.n+'</text>'; });
+    const ch=(v,t)=>'<button data-mc="'+v+'" class="'+(mapaCanal===v?"on":"")+'">'+t+'</button>';
+    return '<section class="gzSec"><h3>Estado de ventas hoy</h3><p class="gzSub">Toca un lote para ver lo cargado y registrar pagos. Busca por número de lote o por el nombre del cliente.</p>'+
+      '<div class="gzMapa"><div class="gzMapaSvg"><svg viewBox="-12 -12 '+(P.W+24)+' '+(P.H+24)+'" role="img" aria-label="Plano de los lotes por estado de venta">'+paths+'<g class="nums">'+nums+'</g></svg></div>'+
+      '<div class="gzMapaLado"><input id="gzBus" type="search" placeholder="Buscar: número de lote o cliente" autocomplete="off" aria-label="Buscar lote o cliente"><div id="gzBusR" class="gzBusR"></div>'+
+        '<div class="gzLey"><span><i style="background:'+C_EST.vendido+'"></i>Vendidos '+cnt.vendido+'</span><span><i style="background:'+C_EST.separado+'"></i>Separados '+cnt.separado+'</span><span><i style="background:'+C_EST.disponible+'"></i>Disponibles '+cnt.disponible+'</span></div>'+
+        '<div class="gzF" style="margin:10px 0 0"><span class="lab">Resaltar</span>'+ch("todos","Todos")+ch("fajardo",CANAL.fajardo.corto)+ch("c21",CANAL.c21.corto)+'</div>'+
+        '<div id="gzMapaCard">'+tarjetaLote(mapaSel)+'</div></div></div></section>';
+  }
+  function engancharMapa(L){
+    const svg=L.querySelector(".gzMapaSvg svg"); if(!svg) return;
+    const card=L.querySelector("#gzMapaCard");
+    const elegir=n=>{ mapaSel=n; svg.querySelectorAll("path.sel").forEach(x=>x.classList.remove("sel"));
+      const pth=svg.querySelector('path[data-ln="'+n+'"]'); if(pth){ pth.classList.add("sel"); pth.parentNode.insertBefore(pth, svg.querySelector("g.nums")); }
+      card.innerHTML=tarjetaLote(n); card.querySelectorAll("[data-lote]").forEach(el=>el.onclick=()=>editor(+el.dataset.lote)); };
+    svg.querySelectorAll("path[data-ln]").forEach(pth=>pth.onclick=()=>elegir(+pth.dataset.ln));
+    L.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{ mapaCanal=b.dataset.mc; pintar(); });
+    const inp=L.querySelector("#gzBus"), res=L.querySelector("#gzBusR");
+    inp.oninput=()=>{ const q=inp.value.trim(); res.innerHTML="";
+      if(!q) return;
+      if(/^\d{1,3}$/.test(q)){ const n=+q; if(proyLotes().polys.some(o=>o.n===n)) elegir(n); return; }
+      const t=sinTilde(q), hits=M.filas.filter(r=>sinTilde(r.cliente).includes(t)).slice(0,8);
+      res.innerHTML = hits.length ? hits.map(r=>'<button data-lsel="'+r.n+'"><b>Lote '+r.n+'</b> · '+esc(r.cliente)+'</button>').join("") : '<span class="mut">Ningún cliente con ese nombre.</span>';
+      res.querySelectorAll("[data-lsel]").forEach(b=>b.onclick=()=>{ elegir(+b.dataset.lsel); res.innerHTML=""; }); };
+    inp.onkeydown=ev=>{ if(ev.key==="Enter"){ const b=res.querySelector("[data-lsel]"); if(b) b.click(); else if(mapaSel && filaDe(mapaSel)) editor(mapaSel); } };
+    if(mapaSel) elegir(mapaSel);
+  }
+
   /* ------------------------------ armazón ------------------------------ */
   function abrir(){
     if(!ROL.esVentas()){ ROL.hoja(); avisar("Entra como administrador de gerencia para ver el tablero.", 4500); return; }
@@ -645,21 +738,22 @@ const GERENCIA = window.GERENCIA = (()=>{
     raiz.querySelectorAll(".gzTabs button").forEach(b=>{ b.classList.toggle("on", b.dataset.t===tab); b.setAttribute("aria-selected", b.dataset.t===tab);
       if(b.dataset.t==="dia") b.innerHTML='Día a día'+(alertas?'<span class="nb">'+alertas+'</span>':''); });
     const L=raiz.querySelector(".gzL");
-    L.innerHTML='<div class="gzW">'+({resumen:vResumen, tabla:vTabla, cartera:vCartera, meses:vMeses, docs:vDocs, dia:vDia}[tab]||vResumen)()+'</div>';
+    L.innerHTML='<div class="gzW'+(tab==="tabla"?' ancho':'')+'">'+({resumen:vResumen, tabla:vTabla, cartera:vCartera, meses:vMeses, docs:vDocs, dia:vDia}[tab]||vResumen)()+'</div>';
     enganchar(L);
   }
 
   /* ------------------------------ vistas ------------------------------ */
   function kpi(t, v, d, cls){ return '<div class="'+(cls||"")+'"><small>'+t+'</small><b>'+v+'</b>'+(d?'<span>'+d+'</span>':'')+'</div>'; }
-  function vResumen(){
+  function vResumen(){ return seccionMapa()+vResumen0(); }
+  function vResumen0(){
     const T=M.T, tot=86, comp=T.sep+T.ven;
     const et=ETAPAS.find(e=>e.n===S.etapa)||ETAPAS[0], inv=T.inv.find(x=>x.et.n===et.n);
     const a=+T.anio;
     let h='<section class="gzSec"><h3>Inventario</h3><p class="gzSub">Estado real de los '+tot+' lotes en la base de datos, con lo separado y vendido por cada canal.</p>'+
       '<div class="gzK">'+
         kpi("Disponibles", T.disp, inv ? "Valen "+mm(inv.v)+" a precio vigente" : "")+
-        kpi("Separados", T.sep, "Fajardo "+T.canal.fajardo.sep+" · Century 21 "+T.canal.c21.sep+(T.canal.sin.sep?" · sin canal "+T.canal.sin.sep:""))+
-        kpi("Vendidos", T.ven, "Fajardo "+T.canal.fajardo.ven+" · Century 21 "+T.canal.c21.ven+(T.canal.sin.ven?" · sin canal "+T.canal.sin.ven:""))+
+        kpi("Separados", T.sep, CANAL.fajardo.corto+" "+T.canal.fajardo.sep+" · Century 21 "+T.canal.c21.sep+(T.canal.sin.sep?" · sin canal "+T.canal.sin.sep:""))+
+        kpi("Vendidos", T.ven, CANAL.fajardo.corto+" "+T.canal.fajardo.ven+" · Century 21 "+T.canal.c21.ven+(T.canal.sin.ven?" · sin canal "+T.canal.sin.ven:""))+
         kpi("Comprometido", Math.round(comp/tot*100)+" %", comp+" de "+tot+" lotes separados o vendidos")+
       '</div>'+
       '<div style="margin-top:14px" class="gzBar" role="img" aria-label="'+T.ven+' vendidos, '+T.sep+' separados, '+T.disp+' disponibles">'+
@@ -705,7 +799,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       (filtroP==="todos" || (filtroP==="sin" && !r.q.length) || (filtroP==="mora" && r.mora>0) || (filtroP==="mes" && r.prox && r.prox.mes<=M.hoyM)));
     const chips=(nom, val, ops)=>'<span class="lab">'+nom+'</span>'+ops.map(o=>'<button data-'+val+'="'+o[0]+'" class="'+(({c:filtroC,e:filtroE,p:filtroP})[val]===o[0]?"on":"")+'">'+o[1]+'</button>').join("");
     let h='<section class="gzSec"><h3>Cartera y pagos</h3><p class="gzSub">Toca un lote para registrar o corregir su precio pactado, la forma de pago y los pagos recibidos.</p>'+
-      '<div class="gzF">'+chips("Canal","c",[["todos","Todos"],["fajardo","Fajardo"],["c21","Century 21"]])+'</div>'+
+      '<div class="gzF">'+chips("Canal","c",[["todos","Todos"],["fajardo",CANAL.fajardo.corto],["c21","Century 21"]])+'</div>'+
       '<div class="gzF">'+chips("Estado","e",[["todos","Todos"],["vendido","Vendidos"],["separado","Separados"]])+'<span style="width:10px"></span>'+
         chips("Ver","p",[["todos","Todo"],["mora","En mora"],["mes","Pagan este mes"],["sin","Sin forma de pago"]])+'</div>'+
       '<div class="gzTb"><table class="ancha"><thead><tr><th>Lote</th><th>Estado</th><th>Cliente</th><th>Forma de pago</th><th class="n">Pactado</th><th class="n">Recaudado</th><th class="n">Saldo</th><th>Próximo pago</th></tr></thead><tbody>';
@@ -734,7 +828,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     const S2=serieMeses(canalMes), a=+M.T.anio;
     const anios={}; S2.forEach(o=>{ const y=o.m.slice(0,4); (anios[y]=anios[y]||{prog:0,real:0}); anios[y].prog+=o.prog; anios[y].real+=o.real; });
     let h='<section class="gzSec"><h3>Recaudo por mes</h3><p class="gzSub">Barras ámbar: lo programado en los cronogramas registrados. Barras verdes: lo recibido según los pagos registrados. Pasa el cursor por un mes para ver los valores.</p>'+
-      '<div class="gzF"><span class="lab">Canal</span>'+[["todos","Todos"],["fajardo","Fajardo"],["c21","Century 21"]].map(o=>'<button data-cm="'+o[0]+'" class="'+(canalMes===o[0]?"on":"")+'">'+o[1]+'</button>').join("")+'</div>'+
+      '<div class="gzF"><span class="lab">Canal</span>'+[["todos","Todos"],["fajardo",CANAL.fajardo.corto],["c21","Century 21"]].map(o=>'<button data-cm="'+o[0]+'" class="'+(canalMes===o[0]?"on":"")+'">'+o[1]+'</button>').join("")+'</div>'+
       (M.T.conPlan<M.T.neg?'<div class="gzAviso" style="margin-bottom:12px">Lo programado sólo incluye los '+M.T.conPlan+' negocios con cronograma registrado de '+M.T.neg+'.</div>':'')+
       grafica(S2)+
       '<div class="gzLey"><span><i style="background:'+C_PROG+'"></i>Programado</span><span><i style="background:'+C_REAL+'"></i>Recibido</span><span><i style="background:none;border-left:2px dashed #6B7367;border-radius:0;width:2px"></i>Mes actual</span></div></section>';
@@ -827,6 +921,7 @@ const GERENCIA = window.GERENCIA = (()=>{
   function enganchar(L){
     L.querySelectorAll("[data-lote]").forEach(el=>el.onclick=()=>editor(+el.dataset.lote));
     engancharDocs(L, null);
+    engancharMapa(L);
     L.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ filtroC=b.dataset.c; pintar(); });
     L.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{ filtroE=b.dataset.e; pintar(); });
     L.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{ filtroP=b.dataset.p; pintar(); });
@@ -892,7 +987,7 @@ const GERENCIA = window.GERENCIA = (()=>{
         '<section class="gzSec"><h3>Negocio</h3><p class="gzSub">'+(r.neg?'Registrado por '+esc(r.neg.registrado_por||"")+' el '+fecha(r.neg.creado)+(r.neg.notas?' · '+esc(r.neg.notas):''):'Sin registro de negocio')+'</p>'+
         '<div class="gzFm">'+
           '<label>Cliente<input id="eCli" value="'+esc(ed.cliente)+'"></label>'+
-          '<label>Canal<select id="eCan"><option value="">Sin canal</option><option value="fajardo"'+(ed.canal==="fajardo"?" selected":"")+'>Juan Carlos Fajardo</option><option value="c21"'+(ed.canal==="c21"?" selected":"")+'>Century 21 DAB</option></select></label>'+
+          '<label>Canal<select id="eCan"><option value="">Sin canal</option><option value="fajardo"'+(ed.canal==="fajardo"?" selected":"")+'>'+esc(CANAL.fajardo.t)+'</option><option value="c21"'+(ed.canal==="c21"?" selected":"")+'>Century 21 DAB</option></select></label>'+
           '<label>Precio vigente del lote<input value="'+(lista?cop(lista):'—')+'" disabled><span class="ayuda">Con las áreas del cuadro final y el precio que se maneja hoy</span></label>'+
           '<label>Precio pactado<input id="ePac" inputmode="numeric" value="'+fmtN(pac)+'" placeholder="$"><span class="ayuda">'+(lista&&pac?(pac===lista?'Igual al precio vigente':(pac>lista?'+':'−')+cop(Math.abs(pac-lista))+' frente al precio vigente'):'&nbsp;')+'</span></label>'+
           '<label>Mes de la firma<input id="eFir" type="month" value="'+esc(ed.firma)+'"></label>'+
@@ -1064,7 +1159,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       '</style></head><body>'+
       '<div class="cab">'+logo+'<div class="d"><b>Century 21 DAB · Gerencia técnica</b><br>Corte: '+D.cuando.toLocaleString("es-CO",{dateStyle:"long",timeStyle:"short"})+'</div></div>'+
       '<h1>Informe gerencial · Laureles Campestre</h1><div class="gzSub">Inventario, cartera y recaudo de la parcelación</div>'+
-      '<h2>Inventario</h2><div class="ks">'+k("Disponibles",T.disp,"de 86 lotes")+k("Separados",T.sep,"Fajardo "+T.canal.fajardo.sep+" · C21 "+T.canal.c21.sep)+k("Vendidos",T.ven,"Fajardo "+T.canal.fajardo.ven+" · C21 "+T.canal.c21.ven)+k("Comprometido",Math.round((T.sep+T.ven)/86*100)+" %",(T.sep+T.ven)+" lotes")+'</div>'+
+      '<h2>Inventario</h2><div class="ks">'+k("Disponibles",T.disp,"de 86 lotes")+k("Separados",T.sep,CANAL.fajardo.corto+" "+T.canal.fajardo.sep+" · C21 "+T.canal.c21.sep)+k("Vendidos",T.ven,CANAL.fajardo.corto+" "+T.canal.fajardo.ven+" · C21 "+T.canal.c21.ven)+k("Comprometido",Math.round((T.sep+T.ven)/86*100)+" %",(T.sep+T.ven)+" lotes")+'</div>'+
       '<h2>Recaudo</h2>'+(T.conPlan<T.neg?'<div class="av">Forma de pago registrada en '+T.conPlan+' de '+T.neg+' negocios: las proyecciones sólo suman esos. Los demás figuran como '+SIN+'.</div>':'')+
       '<div class="ks">'+k("Recaudado a hoy",mm(T.recaudado))+k("Por recaudar a dic-"+String(a).slice(2),mm(T.pend1))+k("Por recaudar en "+(a+1),mm(T.pend2))+k("En mora",mm(T.mora))+'</div>'+
       '<table style="margin-top:8px"><thead><tr><th>Año</th><th class="n">Programado</th><th class="n">Recibido</th><th class="n">Por recaudar</th></tr></thead><tbody>'+

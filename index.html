@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261204c">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261204e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261204c">
-<link rel="stylesheet" href="portada.css?v=20261204c">
-<link rel="stylesheet" href="analisis.css?v=20261204c">
+<link rel="stylesheet" href="armazon.css?v=20261204e">
+<link rel="stylesheet" href="portada.css?v=20261204e">
+<link rel="stylesheet" href="analisis.css?v=20261204e">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -727,7 +727,7 @@ body.baseClara .rotCota{color:#6B5C38;
         <div class="blk">
           <div class="et">Estado</div>
           <div class="chips" id="chips"></div>
-          <div class="leyCanal" id="leyCanal"><b style="color:var(--ink-2)">Canal de venta</b> · sólo administradores<br><i style="background:#E8C31E"></i>Separado por Juan Carlos Fajardo<br><i style="background:#E8731A"></i>Separado por Century 21 DAB<br><i style="background:#C0392B"></i>Vendido: la banderita dice el canal</div>
+          <div class="leyCanal" id="leyCanal"><b style="color:var(--ink-2)">Canal de venta</b> · sólo administradores<br><i style="background:#E8C31E"></i>Separado por la Promotora Laureles Campestre<br><i style="background:#E8731A"></i>Separado por Century 21 DAB<br><i style="background:#C0392B"></i>Vendido: la banderita dice el canal</div>
         </div>
         <div class="blk">
           <div class="et">Afinar</div>
@@ -970,7 +970,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261204c"></script>
+<script src="maplibre-gl.js?v=20261204e"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -992,7 +992,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261204c"></script>
+<script src="lotes.js?v=20261204e"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -1113,7 +1113,7 @@ const normEstado = e => e==="reservado" ? "vendido" : e;
    que el público no puede leer). Separado: el color del canal. Firmado: rojo,
    con una banderita del color del canal. */
 const CANAL = {
-  fajardo: {t:"Juan Carlos Fajardo", corto:"Fajardo", c:"#E8C31E"},
+  fajardo: {t:"Promotora Laureles Campestre", corto:"Promotora", c:"#E8C31E"},
   c21:     {t:"Century 21 DAB",      corto:"Century 21", c:"#E8731A"}
 };
 function colorLote(p){
@@ -2644,7 +2644,7 @@ function cambiarEstado(n,e){
     avisar("Sólo gerencia y propietarios pueden liberar un lote.", 6000); return; }
   const verbo = {separado:"Separar", vendido:"Registrar la venta del", reservado:"Registrar la firma del", disponible:"Liberar"}[e];
   const boton = {separado:"Separar", vendido:"Registrar venta", reservado:"Registrar firma", disponible:"Liberar"}[e];
-  const pf=ROL.perfil()||{}, gerencia=pf.rol==="gerencia";
+  const pf=ROL.perfil()||{}, gerencia=pf.rol==="gerencia"||pf.rol==="propietario";
   let canalSel = (neg && neg.canal) || pf.canal || "c21";
   if(!gerencia && pf.canal) canalSel=pf.canal;
   const libera = e==="disponible";
@@ -2930,7 +2930,7 @@ const ROL = (()=>{
         '<div class="pista" style="margin-top:12px"><a href="#" id="rCambiar">Cambiar mi contraseña</a></div>';
       document.getElementById("hojaPie").innerHTML =
         '<button class="sec" id="bSalir">Salir de la sesión</button>'+
-        ((libera || (perfil && perfil.rol==="gerencia")) ? '<button class="sec" id="bGerH">Tablero gerencial</button>' : '')+
+        ((libera || (perfil && (perfil.rol==="gerencia" || perfil.rol==="propietario"))) ? '<button class="sec" id="bGerH">Tablero gerencial</button>' : '')+
         '<button class="pri" id="bPanel">Panel de prospectos</button>';
       document.getElementById("bSalir").onclick=()=>{ salir(); velo.classList.remove("on"); };
       document.getElementById("bPanel").onclick=()=>{ velo.classList.remove("on"); if(window.PANEL) PANEL.abrir(); };
@@ -3529,29 +3529,29 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261204c"></script>
-<script src="datos-terreno.js?v=20261204c"></script>
-<script src="datos-logo.js?v=20261204c"></script>
-<script src="adaptador.js?v=20261204c"></script>
-<script src="analisis.js?v=20261204c"></script>
-<script src="datos-via.js?v=20261204c"></script>
-<script src="datos-entrada.js?v=20261204c"></script>
-<script src="r3d.js?v=20261204c"></script>
-<script src="datos-arboles.js?v=20261204c"></script>
-<script src="paisaje.js?v=20261204c"></script>
-<script src="recorrido.js?v=20261204c"></script>
-<script src="maqueta.js?v=20261204c"></script>
-<script src="visor360.js?v=20261204c"></script>
-<script src="vuelo.js?v=20261204c"></script>
-<script src="sitios-iconos.js?v=20261204c"></script>
-<script src="armazon.js?v=20261204c"></script>
-<script src="acceso.js?v=20261204c"></script>
-<script src="portada.js?v=20261204c"></script>
-<script src="ia.js?v=20261204c"></script>
-<script src="panel.js?v=20261204c"></script>
-<script src="gerencia.js?v=20261204c"></script>
-<script src="comparador.js?v=20261204c"></script>
-<script src="ayuda.js?v=20261204c"></script>
+<script src="datos-analisis.js?v=20261204e"></script>
+<script src="datos-terreno.js?v=20261204e"></script>
+<script src="datos-logo.js?v=20261204e"></script>
+<script src="adaptador.js?v=20261204e"></script>
+<script src="analisis.js?v=20261204e"></script>
+<script src="datos-via.js?v=20261204e"></script>
+<script src="datos-entrada.js?v=20261204e"></script>
+<script src="r3d.js?v=20261204e"></script>
+<script src="datos-arboles.js?v=20261204e"></script>
+<script src="paisaje.js?v=20261204e"></script>
+<script src="recorrido.js?v=20261204e"></script>
+<script src="maqueta.js?v=20261204e"></script>
+<script src="visor360.js?v=20261204e"></script>
+<script src="vuelo.js?v=20261204e"></script>
+<script src="sitios-iconos.js?v=20261204e"></script>
+<script src="armazon.js?v=20261204e"></script>
+<script src="acceso.js?v=20261204e"></script>
+<script src="portada.js?v=20261204e"></script>
+<script src="ia.js?v=20261204e"></script>
+<script src="panel.js?v=20261204e"></script>
+<script src="gerencia.js?v=20261204e"></script>
+<script src="comparador.js?v=20261204e"></script>
+<script src="ayuda.js?v=20261204e"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");
