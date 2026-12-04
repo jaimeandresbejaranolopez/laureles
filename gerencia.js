@@ -57,7 +57,9 @@ const GERENCIA = window.GERENCIA = (()=>{
     const pg=(D.recaudos||[]).filter(x=>x.lote===n).flatMap(x=>{ const a=[{c:x.creado, h:'Pago registrado '+cop(x.valor), m:'Puso: <b>'+esc(x.registrado_por||"sin nombre")+'</b>'}];
       if(x.anulado) a.push({c:x.anulado_en||x.creado, h:'Pago anulado '+cop(x.valor)+(x.anulado_motivo?' · '+esc(x.anulado_motivo):''), m:'Quitó: <b>'+esc(x.anulado_por||"sin nombre")+'</b>'});
       if(x.verificado) a.push({c:x.verificado_en, h:'Pago verificado '+cop(x.valor), m:'Verificó: <b>'+esc(x.verificado_por||"")+'</b>'}); return a; });
-    const t=mv.concat(pl,pg).filter(x=>x.c).sort((a,b)=>String(b.c).localeCompare(String(a.c)));
+    const dc=(D.docs||[]).filter(x=>x.ambito==="lote" && x.lote===n).flatMap(x=>{ const a=[{c:x.creado, h:'Documento cargado: '+esc(x.titulo)+' <span class="mut">('+esc(catTxt("lote",x.categoria))+')</span>', m:'Subió: <b>'+esc(x.subido_por||"sin nombre")+'</b>'}];
+      if(x.retirado) a.push({c:x.retirado_en, h:'Documento retirado: '+esc(x.titulo)+(x.retirado_motivo?' · '+esc(x.retirado_motivo):''), m:'Retiró: <b>'+esc(x.retirado_por||"sin nombre")+'</b>'}); return a; });
+    const t=mv.concat(pl,pg,dc).filter(x=>x.c).sort((a,b)=>String(b.c).localeCompare(String(a.c)));
     return '<section class="gzSec"><h3>Historial del lote</h3><p class="gzSub">Todo lo que se puso o se quitó en este lote, con quién lo hizo. No se puede borrar.</p>'+
       (t.length?'<div class="gzLst">'+t.map(x=>'<div><span class="cu">'+fhA(x.c)+'</span><span class="tx">'+x.h+'<br><span class="mut">'+x.m+'</span></span></div>').join("")+'</div>':'<div class="gzMsg" style="padding:14px 0">Sin movimientos registrados.</div>')+'</section>';
   }
@@ -91,7 +93,7 @@ const GERENCIA = window.GERENCIA = (()=>{
         headers:{"apikey":CFG.supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json"}, body:"{}"});
       const ok = r.ok && (await r.json().catch(()=>false)) === true;
       if(!ok){ D=null; M=null; pintarSinPermiso(); return; }
-      const [lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos] = await Promise.all([
+      const [lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs] = await Promise.all([
         pedir("laureles_lotes?select=lote,estado,actualizado", t),
         pedir("laureles_negocios?select=*&order=creado.desc&limit=3000", t),
         pedir("laureles_planes?select=*", t),
@@ -99,10 +101,11 @@ const GERENCIA = window.GERENCIA = (()=>{
         pedir("laureles_planes_hist?select=lote,cuando,quien&order=cuando.desc&limit=200", t).catch(()=>[]),
         pedir("laureles_visitantes?select=id,creado,origen,estado_seg&order=creado.desc&limit=5000", t).catch(()=>[]),
         pedir("laureles_visitas?select=id,nombre,lote,fecha,hora,franja,estado,creado&order=fecha.desc&limit=500", t).catch(()=>[]),
-        pedir("laureles_prospectos?select=id,lote,nombre,etapa,precio_cop,origen,creado&order=creado.desc&limit=300", t).catch(()=>[])
+        pedir("laureles_prospectos?select=id,lote,nombre,etapa,precio_cop,origen,creado&order=creado.desc&limit=300", t).catch(()=>[]),
+        pedir("laureles_documentos?select=*&order=creado.desc&limit=5000", t).catch(()=>null)
       ]);
       let fase1=false; try{ await pedir("laureles_recaudos?select=constancia,verificado,recibo_no&limit=1", t); fase1=true; }catch(e){}
-      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, cuando:new Date(), fase1};
+      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs, cuando:new Date(), fase1};
       modelo(); pintar();
     }catch(e){
       const L=raiz && raiz.querySelector(".gzL");
@@ -374,9 +377,228 @@ const GERENCIA = window.GERENCIA = (()=>{
 .gzSum b{font-size:14px}
 .gzErr{color:#A3543F;font-size:12.5px;min-height:18px}
 @media (max-width:700px){.gzT h2{font-size:21px}.gzT .corte{display:none}.gzK b{font-size:22px}.gzHB .tx{display:none}.gzHB{min-height:34px;padding:6px 10px}.gzHB.x{width:34px}.gzK{grid-template-columns:1fr 1fr}.gzSec{padding:14px}}
+/* documentos */
+.gzMini{border:1px solid var(--forest);background:var(--forest);color:#F4F2EA;border-radius:999px;padding:4px 11px;font:600 12px var(--sans,sans-serif);cursor:pointer;white-space:nowrap}
+.gzMini.sec{background:transparent;color:var(--forest)}.gzMini.ok{background:#E3F0E7;border-color:#9CC7AC;color:#1F6A42}.gzMini:disabled{opacity:.55}
+.gzMini:focus-visible,.gzBtn:focus-visible,.gzHB:focus-visible{outline:2px solid #C9A86B;outline-offset:2px}
+.gzDocs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
+.gzDoc .hd{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.gzDoc h3{font-size:17px}
+.gzDocF{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line-soft,#ECEAE1);font-size:13px;line-height:1.45}
+.gzDocF .ic{flex:0 0 38px;height:38px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--forest)}
+.gzDocF .tx{flex:1;min-width:0;overflow-wrap:anywhere}.gzDocF .mut{color:var(--muted);font-size:12px}
+.gzDocF .ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.gzDocF.ret .tx b:first-child{text-decoration:line-through}.gzDocF.ret{opacity:.7}
+.gzMas summary{cursor:pointer;font-size:12.5px;color:var(--forest);font-weight:700;padding:8px 0}
+.gzH4{margin:14px 0 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-weight:800}
+.gzTb table.gzTG{min-width:1280px}.gzTb td.dc{white-space:nowrap}
+.gzMd{position:fixed;inset:0;z-index:78;background:rgba(20,26,18,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.gzMdC{width:min(620px,100%);max-height:100%;background:var(--paper);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 70px rgba(0,0,0,.35)}
+.gzMdB{padding:16px 18px 20px;overflow:auto}
 @media (prefers-reduced-motion:reduce){#gzP *{transition:none!important}}
 `;
     document.head.appendChild(s);
+  }
+
+  /* ------------------------------ documentos ------------------------------
+     Contratos, facturas y recibos de cada lote, y los papeles de la parcelación
+     (licencia, escrituras, tradición, servicios, CRQ, comunicaciones). Los cargan
+     la gerencia y los propietarios desde aquí. Nada se borra: un documento mal
+     cargado se retira con motivo y queda la marca de quién lo subió y quién lo retiró. */
+  const DOC_LOTE = [
+    ["contrato","Promesa o contrato","La promesa de compraventa firmada y sus otrosíes."],
+    ["factura","Factura","Facturas emitidas al comprador."],
+    ["recibo","Recibo o certificado de pago","Recibos firmados o certificados de pago entregados al cliente."],
+    ["escritura","Escritura del lote","Escritura pública del lote y su registro."],
+    ["otro","Otro documento","Cualquier otro soporte del negocio."]];
+  const DOC_PARC = [
+    ["licencia","Licencia de parcelación","Licencia, resoluciones y prórrogas de la curaduría o de planeación."],
+    ["planos","Planos aprobados","Planos sellados del proyecto urbanístico y del loteo."],
+    ["escrituracion","Escrituración","Escrituras del predio, loteo, englobes y reglamento."],
+    ["tradicion","Certificado de tradición","Certificados de tradición y libertad del predio y de los lotes."],
+    ["agua","Agua","Disponibilidad, factibilidad o concesión del servicio de agua."],
+    ["energia","Energía","Disponibilidad y factibilidad del servicio de energía."],
+    ["gas","Gas","Disponibilidad del servicio de gas."],
+    ["crq","CRQ · pozos sépticos","Permiso de vertimientos, sistemas sépticos y conceptos de la CRQ."],
+    ["predial","Predial y paz y salvos","Impuesto predial, valorización y paz y salvos."],
+    ["comunicaciones","Comunicaciones","Oficios enviados y recibidos, radicados y respuestas."],
+    ["otro","Otros documentos","Lo que no encaje en las anteriores."]];
+  const catTxt = (amb, c) => { const x=(amb==="lote"?DOC_LOTE:DOC_PARC).find(z=>z[0]===c); return x?x[1]:c; };
+  let tablaVer="negocios";
+  const docsOk = () => !!(D && Array.isArray(D.docs));
+  function docsDe(amb, lote, cat, conRet){
+    if(!docsOk()) return [];
+    return D.docs.filter(d=>d.ambito===amb && (amb!=="lote" || d.lote===lote) && (!cat || d.categoria===cat) && (conRet || !d.retirado))
+      .sort((a,b)=>String(b.fecha||b.creado).localeCompare(String(a.fecha||a.creado)) || b.id-a.id);
+  }
+  function venceDe(d){
+    if(!d.vence) return null;
+    const dias=Math.floor((new Date(d.vence+"T23:59:59")-Date.now())/864e5);
+    if(dias<0) return {c:"mora", t:"Vencido el "+fecha(d.vence+"T12:00:00"), n:dias};
+    if(dias<=30) return {c:"al", t:"Vence en "+dias+(dias===1?" día":" días"), n:dias};
+    return {c:"okc", t:"Vigente hasta "+fecha(d.vence+"T12:00:00"), n:dias};
+  }
+  const sinDocs = '<div class="gzAviso">Los documentos se activan cuando quede aplicado el cambio de la base de datos que está pendiente de aprobar en Supabase.</div>';
+  function filaDoc(d){
+    const v=venceDe(d), ext=/pdf$/i.test(d.tipo_mime||d.ruta||"")?"PDF":"Foto";
+    return '<div class="gzDocF'+(d.retirado?' ret':'')+'"><span class="ic">'+ext+'</span><span class="tx"><b>'+esc(d.titulo)+'</b>'+
+      (d.numero?' · Nº '+esc(d.numero):'')+(d.fecha?' · '+fecha(d.fecha+"T12:00:00"):'')+(v&&!d.retirado?' <span class="gzChip '+v.c+'">'+v.t+'</span>':'')+
+      (d.notas?'<br><span class="mut">'+esc(d.notas)+'</span>':'')+
+      '<br><span class="mut">Subió <b>'+esc(d.subido_por||"sin nombre")+'</b> el '+fhA(d.creado)+
+      (d.retirado?' · Retiró <b>'+esc(d.retirado_por||"sin nombre")+'</b> el '+fhA(d.retirado_en)+': '+esc(d.retirado_motivo||""):'')+'</span></span>'+
+      '<span class="ac"><button class="gzMini" data-dver="'+d.id+'">Ver</button>'+(d.retirado?'':'<button class="gzMini sec" data-dret="'+d.id+'">Retirar</button>')+'</span></div>';
+  }
+  function listaDocs(arr, max){
+    const vis=arr.filter(d=>!d.retirado), ret=arr.filter(d=>d.retirado);
+    let h=vis.slice(0,max||vis.length).map(filaDoc).join("");
+    if(max && vis.length>max) h+='<details class="gzMas"><summary>Ver los otros '+(vis.length-max)+'</summary>'+vis.slice(max).map(filaDoc).join("")+'</details>';
+    if(ret.length) h+='<details class="gzMas"><summary>'+ret.length+(ret.length===1?' retirado':' retirados')+'</summary>'+ret.map(filaDoc).join("")+'</details>';
+    return h;
+  }
+  /* inicial pactada: los pagos del plan que se llaman inicial o separación; si no hay, el 20 % del pactado */
+  function inicialDe(r){
+    const xs=r.q.filter(x=>/inicial|separaci/i.test(x.concepto||""));
+    if(xs.length) return {v:xs.reduce((s,x)=>s+x.valor,0), de:"del plan"};
+    return r.pactado ? {v:Math.round(r.pactado*0.2), de:"20 % del pactado"} : null;
+  }
+  function recibosCaja(n){ return (D.recaudos||[]).filter(x=>x.lote===n && x.recibo_no && !x.anulado); }
+  function vTabla(){
+    const disp=new Set(LOTES.features.map(f=>f.properties.lote));
+    const filas = tablaVer==="todos" ? LOTES.features.map(f=>f.properties).sort((a,b)=>a.lote-b.lote).map(p=>M.filas.find(r=>r.n===p.lote)||{n:p.lote,p,e:"disponible",q:[],rs:[],recTot:0}) : M.filas;
+    let h='<section class="gzSec"><h3>Tabla general</h3><p class="gzSub">Cada lote con sus áreas, valor, forma de pago, lo pagado y sus documentos. Toca un lote vendido para cargar su contrato, facturas o recibos.</p>'+
+      '<div class="gzF"><span class="lab">Ver</span><button data-tver="negocios" class="'+(tablaVer==="negocios"?"on":"")+'">Vendidos y separados</button><button data-tver="todos" class="'+(tablaVer==="todos"?"on":"")+'">Los '+disp.size+' lotes</button><span class="sp"></span>'+
+      '<button data-dcsv="1">⤓ Descargar para Excel</button></div>'+
+      (docsOk()?'':sinDocs)+
+      '<div class="gzTb"><table class="gzTG"><thead><tr><th>Lote</th><th>Estado</th><th>Cliente</th><th class="n">Área total</th><th class="n">Útil</th><th class="n">Protección</th><th class="n">Valor</th><th>Forma de pago</th><th class="n">Cuota inicial</th><th class="n">Pagos</th><th class="n">Recaudado</th><th class="n">Saldo</th><th>Documentos</th></tr></thead><tbody>';
+    const t={at:0,au:0,ap:0,val:0,rec:0,sal:0,pg:0};
+    filas.forEach(r=>{
+      const p=r.p, at=+p.area_m2||0, au=+p.area_util_m2||0, ap=+p.area_proteccion_m2||0, neg=r.e!=="disponible";
+      const val = neg ? r.pactado : precio(p,4);
+      t.at+=at; t.au+=au; t.ap+=ap; if(val) t.val+=val; t.rec+=r.recTot||0; if(r.saldo!=null) t.sal+=r.saldo; t.pg+=(r.rs||[]).length;
+      const ini = neg ? inicialDe(r) : null;
+      const fp = !neg ? '<span class="mut">—</span>' : !r.plan ? '<span class="nd">'+SIN+'</span>' :
+        (r.q.length ? TIPO[r.plan.tipo]||"Personalizado" : 'Por definir')+(r.q.length?'<div class="mut">'+r.q.length+' cuotas · hasta '+mesTxt(r.q[r.q.length-1].mes)+'</div>':'');
+      let dc='<span class="mut">—</span>';
+      if(neg){
+        const con=docsDe("lote",r.n,"contrato"), fac=docsDe("lote",r.n,"factura"), rcs=docsDe("lote",r.n,"recibo").length+recibosCaja(r.n).length;
+        dc = (con.length?'<button class="gzMini ok" data-dver="'+con[0].id+'" title="Abrir el contrato">Contrato ✓</button>':'<span class="gzChip al">Sin contrato</span>')+
+          ' <span class="gzChip '+(fac.length?'okc':'')+'">'+fac.length+' fact.</span> <span class="gzChip '+(rcs?'okc':'')+'">'+rcs+' rec.</span>';
+      }
+      h+='<tr'+(neg?' class="clic" data-lote="'+r.n+'"':'')+'><td><b>'+r.n+'</b></td>'+
+        '<td><span class="gzChip '+(r.e==="vendido"?"ven":r.e==="separado"?"sep":"disp")+'">'+estadoTxt(r.e)+'</span>'+(neg&&r.canal&&CANAL[r.canal]?'<div class="mut">'+esc(CANAL[r.canal].corto)+'</div>':'')+'</td>'+
+        '<td>'+(neg?esc(r.cliente||"")+(r.desde?'<div class="mut">'+fecha(r.desde)+'</div>':''):'<span class="mut">—</span>')+'</td>'+
+        '<td class="n">'+m2f(at)+'</td><td class="n">'+m2f(au)+'</td><td class="n">'+(ap?m2f(ap):'<span class="mut">0</span>')+'</td>'+
+        '<td class="n">'+(val?cop(val):'<span class="nd">'+SIN+'</span>')+'<div class="mut">'+(neg?(r.pactado?'pactado':'sin precio pactado'):'precio vigente')+'</div></td>'+
+        '<td>'+fp+'</td>'+
+        '<td class="n">'+(ini?cop(ini.v)+'<div class="mut">'+ini.de+'</div>':'<span class="mut">—</span>')+'</td>'+
+        '<td class="n">'+(neg?(r.rs||[]).length:'<span class="mut">—</span>')+'</td>'+
+        '<td class="n">'+(neg?cop(r.recTot)+(r.pactado?'<div class="mut">'+Math.round(r.recTot/r.pactado*100)+' %</div>':''):'<span class="mut">—</span>')+'</td>'+
+        '<td class="n">'+(neg&&r.saldo!=null?cop(r.saldo):'<span class="mut">—</span>')+'</td>'+
+        '<td class="dc">'+dc+'</td></tr>';
+    });
+    h+='<tr class="tot"><td colspan="3">'+filas.length+(filas.length===1?' lote':' lotes')+'</td><td class="n">'+m2f(t.at)+'</td><td class="n">'+m2f(t.au)+'</td><td class="n">'+m2f(t.ap)+'</td><td class="n">'+cop(t.val)+'</td><td></td><td></td><td class="n">'+t.pg+'</td><td class="n">'+cop(t.rec)+'</td><td class="n">'+cop(t.sal)+'</td><td></td></tr>';
+    return h+'</tbody></table></div><p class="gzSub" style="margin:10px 0 0">Valor: en los negocios es el precio pactado; en los disponibles, el precio vigente. Áreas del cuadro final de la parcelación.</p></section>';
+  }
+  function csvTabla(){
+    const sep=";", q=s=>'"'+String(s==null?"":s).replace(/"/g,'""')+'"';
+    const out=[["Lote","Estado","Canal","Cliente","Área total m²","Área útil m²","Área protección m²","Valor","Base del valor","Forma de pago","Cuota inicial","Pagos registrados","Recaudado","Saldo","Contrato cargado","Facturas","Recibos"]];
+    LOTES.features.map(f=>f.properties).sort((a,b)=>a.lote-b.lote).forEach(p=>{
+      const r=M.filas.find(x=>x.n===p.lote); if(tablaVer!=="todos" && !r) return;
+      const neg=!!r, ini=neg?inicialDe(r):null;
+      out.push([p.lote, neg?estadoTxt(r.e):"Disponible", neg?canalTxt(r.canal):"", neg?r.cliente:"", p.area_m2, p.area_util_m2, p.area_proteccion_m2,
+        neg?(r.pactado||SIN):precio(p,4), neg?"Pactado":"Precio vigente", neg?(!r.plan?SIN:(r.q.length?(TIPO[r.plan.tipo]||"Personalizado"):"Por definir")):"",
+        ini?ini.v:"", neg?r.rs.length:"", neg?r.recTot:"", neg&&r.saldo!=null?r.saldo:"",
+        neg?(docsDe("lote",p.lote,"contrato").length?"Sí":"No"):"", neg?docsDe("lote",p.lote,"factura").length:"", neg?docsDe("lote",p.lote,"recibo").length+recibosCaja(p.lote).length:""]);
+    });
+    const txt="﻿"+out.map(f=>f.map(q).join(sep)).join("\r\n");
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"}));
+    a.download="Laureles_tabla_general_"+new Date().toISOString().slice(0,10)+".csv"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function vDocs(){
+    let h='<section class="gzSec"><h3>Documentos de la parcelación</h3><p class="gzSub">Licencia, escrituras, tradición, servicios públicos, CRQ y comunicaciones. Los propietarios y la gerencia pueden cargarlos desde aquí; cada archivo queda con el nombre de quien lo subió. Nada se borra: si algo quedó mal, se retira con el motivo.</p>';
+    if(!docsOk()) return h+sinDocs+'</section>';
+    const vig=D.docs.filter(d=>d.ambito==="parcelacion" && !d.retirado), venc=vig.filter(d=>{const v=venceDe(d); return v&&v.n<0;}), pron=vig.filter(d=>{const v=venceDe(d); return v&&v.n>=0&&v.n<=30;});
+    const vacias=DOC_PARC.filter(c=>c[0]!=="otro" && !vig.some(d=>d.categoria===c[0]));
+    h+='<div class="gzK">'+kpi("Documentos", vig.length, "cargados y vigentes en el archivo")+kpi("Vencidos", venc.length, venc.length?"hay que renovarlos":"ninguno", venc.length?"mal":"")+
+      kpi("Por vencer", pron.length, "en los próximos 30 días")+kpi("Sin cargar", vacias.length, vacias.length?vacias.map(c=>c[1]).join(", "):"todas las categorías tienen documento")+'</div>'+
+      '<button class="gzBtn" data-dnew="parcelacion:">＋ Cargar documento de la parcelación</button></section>';
+    h+='<div class="gzDocs">'+DOC_PARC.map(c=>{ const arr=docsDe("parcelacion",null,c[0],true), n=arr.filter(d=>!d.retirado).length;
+      return '<section class="gzSec gzDoc"><div class="hd"><div><h3>'+c[1]+'</h3><p class="gzSub">'+c[2]+'</p></div><span class="gzChip '+(n?'okc':'al')+'">'+(n?n+(n===1?' archivo':' archivos'):'Sin cargar')+'</span></div>'+
+        (arr.length?listaDocs(arr,3):'')+'<button class="gzBtn sec" data-dnew="parcelacion:'+c[0]+'">＋ Subir</button></section>'; }).join("")+'</div>';
+    return h;
+  }
+  function seccionDocsLote(n){
+    let h='<section class="gzSec"><h3>Documentos del lote</h3><p class="gzSub">Contrato, facturas, recibos y escritura. Lo que se sube queda con el nombre de quien lo subió.</p>';
+    if(!docsOk()) return h+sinDocs+'</section>';
+    h+='<div class="gzSeg">'+DOC_LOTE.map(c=>'<button data-dnew="lote:'+n+':'+c[0]+'">＋ '+c[1]+'</button>').join("")+'</div>';
+    const arr=docsDe("lote",n,null,true);
+    DOC_LOTE.forEach(c=>{ const xs=arr.filter(d=>d.categoria===c[0]); if(xs.length) h+='<h4 class="gzH4">'+c[1]+'</h4>'+listaDocs(xs); });
+    const rc=recibosCaja(n);
+    if(rc.length) h+='<h4 class="gzH4">Recibos de caja emitidos desde aquí</h4>'+rc.map(x=>'<div class="gzDocF"><span class="ic">Nº</span><span class="tx"><b>Recibo Nº '+String(x.recibo_no).padStart(5,"0")+'</b> · '+cop(x.valor)+' · '+fecha(x.fecha+"T12:00:00")+'<br><span class="mut">'+esc(x.concepto||"")+'</span></span><span class="ac"><button class="gzMini" data-rec="'+x.id+'">Ver</button></span></div>').join("");
+    if(!arr.length && !rc.length) h+='<div class="gzMsg" style="padding:14px 0">Aún no hay documentos de este lote.</div>';
+    return h+'</section>';
+  }
+  function formDoc(o, despues){
+    if(!docsOk()){ avisar("Los documentos se activan cuando quede aplicado el cambio pendiente de la base de datos.", 6000); return; }
+    const negs=M.filas.map(r=>r.n);
+    const v=document.createElement("div"); v.className="gzMd";
+    const cats = amb => (amb==="lote"?DOC_LOTE:DOC_PARC).map(c=>'<option value="'+c[0]+'"'+(c[0]===o.cat?' selected':'')+'>'+c[1]+'</option>').join("");
+    v.innerHTML='<div class="gzMdC" role="dialog" aria-modal="true" aria-label="Cargar documento"><div class="gzEdH"><h3>Cargar documento</h3><button class="gzHB x" data-x aria-label="Cerrar">×</button></div><div class="gzMdB">'+
+      '<div class="gzFm">'+
+        '<label>Dónde va<select id="dAmb"><option value="parcelacion">Parcelación (general)</option>'+negs.map(n=>'<option value="lote:'+n+'"'+(o.ambito==="lote"&&o.lote===n?' selected':'')+'>Lote '+n+'</option>').join("")+'</select></label>'+
+        '<label>Tipo de documento<select id="dCat"></select></label>'+
+        '<label style="grid-column:1/-1">Título<input id="dTit" placeholder="Ej.: Licencia de parcelación, Promesa firmada, Factura 0012"></label>'+
+        '<label>Número<input id="dNum" placeholder="Licencia, matrícula, radicado o factura"><span class="ayuda">Opcional</span></label>'+
+        '<label>Fecha del documento<input type="date" id="dFec"></label>'+
+        '<label>Vence<input type="date" id="dVen"><span class="ayuda">Opcional: licencias, permisos y certificados. Avisa 30 días antes.</span></label>'+
+        '<label style="grid-column:1/-1">Archivo (foto o PDF, hasta 15 MB)<input type="file" id="dArc" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" multiple><span class="ayuda">Puedes escoger varios a la vez: cada uno queda como un documento.</span></label>'+
+        '<label style="grid-column:1/-1">Notas<textarea id="dNot" rows="2" placeholder="Opcional"></textarea></label>'+
+      '</div><div class="gzErr" id="dErr"></div><button class="gzBtn" id="dOk">Cargar</button> <button class="gzBtn sec" data-x>Cancelar</button></div></div>';
+    document.body.appendChild(v);
+    const $=s=>v.querySelector(s), amb=()=>$("#dAmb").value.startsWith("lote")?"lote":"parcelacion";
+    if(o.ambito==="parcelacion") $("#dAmb").value="parcelacion";
+    const llenar=()=>{ const prev=$("#dCat").value; $("#dCat").innerHTML=cats(amb()); if(prev && [...$("#dCat").options].some(x=>x.value===prev)) $("#dCat").value=prev; if(!$("#dTit").dataset.tocado) $("#dTit").value=catTxt(amb(),$("#dCat").value); };
+    llenar(); $("#dAmb").onchange=llenar; $("#dCat").onchange=()=>{ if(!$("#dTit").dataset.tocado) $("#dTit").value=catTxt(amb(),$("#dCat").value); };
+    $("#dTit").oninput=()=>{ $("#dTit").dataset.tocado="1"; };
+    v.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>v.remove());
+    v.onclick=e=>{ if(e.target===v) v.remove(); };
+    $("#dOk").onclick=async()=>{
+      const err=$("#dErr"), bt=$("#dOk"), files=[...$("#dArc").files], tit=$("#dTit").value.trim();
+      err.textContent="";
+      if(!files.length){ err.textContent="Escoge el archivo."; return; }
+      if(tit.length<3){ err.textContent="Escribe un título."; return; }
+      const a=amb(), lote=a==="lote"?+$("#dAmb").value.split(":")[1]:null, cat=$("#dCat").value;
+      const carpeta = a==="lote" ? "lotes/"+lote+"/"+cat : "parcelacion/"+cat;
+      bt.disabled=true;
+      try{
+        for(let i=0;i<files.length;i++){
+          bt.textContent="Subiendo "+(i+1)+" de "+files.length+"…";
+          const ruta=await subirArchivo(files[i], carpeta);
+          await escribir("laureles_documentos","POST",{ambito:a, lote, categoria:cat, titulo:files.length>1?tit+" ("+(i+1)+")":tit,
+            numero:$("#dNum").value.trim()||null, fecha:$("#dFec").value||null, vence:$("#dVen").value||null, ruta,
+            tipo_mime:files[i].type||null, tamano:files[i].size, notas:$("#dNot").value.trim()||null});
+        }
+        v.remove(); avisar(files.length>1?files.length+" documentos cargados.":"Documento cargado.", 3000);
+        if(despues) await despues(); else await cargar();
+      }catch(e){ err.textContent=e.message; bt.disabled=false; bt.textContent="Cargar"; }
+    };
+  }
+  function engancharDocs(R, despues){
+    const did = id => docsOk() ? D.docs.find(d=>d.id===+id) : null;
+    R.querySelectorAll("[data-dver]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const d=did(b.dataset.dver); if(d) abrirArchivo(d.ruta); });
+    R.querySelectorAll("[data-dnew]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const k=b.dataset.dnew.split(":");
+      formDoc(k[0]==="lote"?{ambito:"lote", lote:+k[1], cat:k[2]}:{ambito:"parcelacion", cat:k[1]||"licencia"}, despues); });
+    R.querySelectorAll("[data-dret]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation();
+      const ac=b.parentElement; ac.innerHTML='<input placeholder="Motivo" style="font:inherit;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:140px"> <button class="gzMini">Retirar</button>';
+      const inp=ac.querySelector("input"), ok=ac.querySelector("button"); inp.focus();
+      ok.onclick=async()=>{ const mot=inp.value.trim(); if(mot.length<4){ inp.style.borderColor="#A3543F"; inp.placeholder="Escribe el motivo"; return; }
+        ok.disabled=true;
+        try{ await escribir("laureles_documentos?id=eq."+b.dataset.dret,"PATCH",{retirado:true, retirado_motivo:mot}); avisar("Documento retirado. Queda en el archivo con tu nombre y el motivo.", 4000);
+          if(despues) await despues(); else await cargar(); }
+        catch(e){ ok.disabled=false; avisar(e.message,5000); } };
+    });
+    R.querySelectorAll("[data-tver]").forEach(b=>b.onclick=()=>{ tablaVer=b.dataset.tver; pintar(); });
+    R.querySelectorAll("[data-dcsv]").forEach(b=>b.onclick=csvTabla);
   }
 
   /* ------------------------------ armazón ------------------------------ */
@@ -388,17 +610,19 @@ const GERENCIA = window.GERENCIA = (()=>{
       raiz.innerHTML =
         '<div class="gzH"><div class="gzT"><div><span class="eb">Laureles Campestre · gerencia</span><h2>Tablero gerencial</h2></div><div class="sp"></div>'+
           '<span class="corte" id="gzCorte"></span>'+
+          '<button class="gzHB" id="gzDoc" title="Subir un contrato, factura, recibo o documento de la parcelación">＋ <span class="tx">Cargar documento</span></button>'+
           '<button class="gzHB" id="gzAct" title="Volver a cargar de la base de datos">↻ <span class="tx">Actualizar</span></button>'+
           '<button class="gzHB" id="gzImp" title="Informe gerencial para imprimir o guardar en PDF">⎙ <span class="tx">Informe PDF</span></button>'+
           '<button class="gzHB" id="gzCsv" title="Cartera en hoja de cálculo">⤓ <span class="tx">Cartera CSV</span></button>'+
           '<button class="gzHB x" id="gzX" aria-label="Cerrar el tablero">×</button></div>'+
           '<div class="gzTabs" role="tablist">'+
-            '<button data-t="resumen">Resumen</button><button data-t="cartera">Cartera y pagos</button>'+
-            '<button data-t="meses">Recaudo por mes</button><button data-t="dia">Día a día</button></div></div>'+
+            '<button data-t="resumen">Resumen</button><button data-t="tabla">Tabla general</button><button data-t="cartera">Cartera y pagos</button>'+
+            '<button data-t="meses">Recaudo por mes</button><button data-t="docs">Parcelación</button><button data-t="dia">Día a día</button></div></div>'+
         '<div class="gzL"></div>';
       document.body.appendChild(raiz);
       raiz.querySelector("#gzX").onclick=cerrar;
       raiz.querySelector("#gzAct").onclick=cargar;
+      raiz.querySelector("#gzDoc").onclick=()=>{ if(M) formDoc({ambito:"parcelacion", cat:"licencia"}); };
       raiz.querySelector("#gzImp").onclick=informe;
       raiz.querySelector("#gzCsv").onclick=csv;
       raiz.querySelectorAll(".gzTabs button").forEach(b=>b.onclick=()=>{ tab=b.dataset.t; pintar(); raiz.querySelector(".gzL").scrollTop=0; });
@@ -421,7 +645,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     raiz.querySelectorAll(".gzTabs button").forEach(b=>{ b.classList.toggle("on", b.dataset.t===tab); b.setAttribute("aria-selected", b.dataset.t===tab);
       if(b.dataset.t==="dia") b.innerHTML='Día a día'+(alertas?'<span class="nb">'+alertas+'</span>':''); });
     const L=raiz.querySelector(".gzL");
-    L.innerHTML='<div class="gzW">'+({resumen:vResumen, cartera:vCartera, meses:vMeses, dia:vDia}[tab])()+'</div>';
+    L.innerHTML='<div class="gzW">'+({resumen:vResumen, tabla:vTabla, cartera:vCartera, meses:vMeses, docs:vDocs, dia:vDia}[tab]||vResumen)()+'</div>';
     enganchar(L);
   }
 
@@ -553,6 +777,14 @@ const GERENCIA = window.GERENCIA = (()=>{
     M.filas.filter(r=>r.mora>0).forEach(r=>A.push({nivel:"rojo", lote:r.n, t:"Lote "+r.n+" en mora: "+cop(r.mora)+" vencidos sin pagar desde "+mesLargo(primerVencido(r))+".", v:r.mora}));
     M.filas.filter(r=>r.prox && r.prox.mes===M.hoyM && r.mora===0).forEach(r=>A.push({nivel:"amar", lote:r.n, t:"Lote "+r.n+" debe pagar este mes "+cop(r.prox.valor)+" ("+MEDIOS[r.prox.medio]+(r.prox.concepto?", "+r.prox.concepto:"")+").", v:r.prox.valor}));
     M.filas.filter(r=>r.prox && r.prox.mes===sumaMes(M.hoyM,1) && r.mora===0).forEach(r=>A.push({nivel:"info", lote:r.n, t:"Lote "+r.n+" paga el próximo mes "+cop(r.prox.valor)+".", v:r.prox.valor}));
+    if(docsOk()){
+      D.docs.filter(d=>d.ambito==="parcelacion" && !d.retirado).forEach(d=>{ const v=venceDe(d); if(!v || v.n>30) return;
+        A.push({nivel:v.n<0?"rojo":"amar", t:catTxt("parcelacion",d.categoria)+" · "+d.titulo+": "+(v.n<0?"vencido desde el "+fecha(d.vence+"T12:00:00"):"vence en "+v.n+(v.n===1?" día":" días")+" ("+fecha(d.vence+"T12:00:00")+")")+".", v:0}); });
+      D.docs.filter(d=>d.ambito==="lote" && !d.retirado).forEach(d=>{ const v=venceDe(d); if(!v || v.n>30) return;
+        A.push({nivel:v.n<0?"rojo":"amar", lote:d.lote, t:"Lote "+d.lote+" · "+d.titulo+": "+(v.n<0?"vencido":"vence en "+v.n+" días")+".", v:0}); });
+      const sinCon=M.filas.filter(r=>r.e==="vendido" && !docsDe("lote",r.n,"contrato").length);
+      if(sinCon.length) A.push({nivel:"info", t:sinCon.length+" lotes vendidos sin contrato cargado: "+sinCon.map(r=>r.n).join(", ")+"."});
+    }
     const sinPlan=M.filas.filter(r=>!r.q.length);
     if(sinPlan.length) A.push({nivel:"amar", t:sinPlan.length+" negocios sin forma de pago registrada: lotes "+sinPlan.map(r=>r.n).join(", ")+"."});
     const sinCli=M.filas.filter(r=>r.clientePend);
@@ -568,7 +800,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     const vis=D.visitas.filter(v=>v.fecha && new Date(v.fecha+"T23:59:59")>=hoy && v.estado!=="cancelada").sort((a,b)=>a.fecha<b.fecha?-1:1).slice(0,15);
     const reg=k=>D.visitantes.filter(v=>dias(v.creado)<k).length;
     const regHoy=D.visitantes.filter(v=>new Date(v.creado)>=hoy).length;
-    const ico={rojo:'<span class="gzChip mora">Mora</span>', amar:'<span class="gzChip al">Revisar</span>', info:'<span class="gzChip disp">Aviso</span>'};
+    const ico={rojo:'<span class="gzChip mora">Urgente</span>', amar:'<span class="gzChip al">Revisar</span>', info:'<span class="gzChip disp">Aviso</span>'};
     let h='<section class="gzSec"><h3>Alertas</h3><p class="gzSub">Lo que pide atención hoy, de lo más urgente a lo informativo.</p>'+
       (A.length?'<div class="gzLst">'+A.sort((a,b)=>({rojo:0,amar:1,info:2}[a.nivel]-{rojo:0,amar:1,info:2}[b.nivel])).map(a=>'<div'+(a.lote?' class="clic" data-lote="'+a.lote+'" style="cursor:pointer"':'')+'><span class="cu">'+ico[a.nivel]+'</span><span class="tx">'+esc(a.t)+'</span></div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">Sin alertas.</div>')+'</section>';
@@ -594,6 +826,7 @@ const GERENCIA = window.GERENCIA = (()=>{
 
   function enganchar(L){
     L.querySelectorAll("[data-lote]").forEach(el=>el.onclick=()=>editor(+el.dataset.lote));
+    engancharDocs(L, null);
     L.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ filtroC=b.dataset.c; pintar(); });
     L.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{ filtroE=b.dataset.e; pintar(); });
     L.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{ filtroP=b.dataset.p; pintar(); });
@@ -686,7 +919,7 @@ const GERENCIA = window.GERENCIA = (()=>{
           '<button class="gzBtn" id="eGuardar">Guardar forma de pago</button>'+
           (pl.actualizado?'<span class="mut" style="margin-left:10px;font-size:12px">Última actualización: '+fechaHora(pl.actualizado)+(pl.actualizado_por?' · '+esc(pl.actualizado_por):'')+'</span>':'')+
         '</section>'+
-        seccionPagos()+historialLote(n);
+        seccionPagos()+seccionDocsLote(n)+historialLote(n);
       enganchesEd();
     }
     function seccionPagos(){
@@ -725,6 +958,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       B.querySelectorAll(".gzQ [data-f]").forEach(el=>{ const q=ed.cuotas[+el.dataset.i]; if(!q) return; q[el.dataset.f]= el.dataset.f==="valor" ? num(el.value) : el.value; });
     }
     function enganchesEd(){
+      engancharDocs(B, ()=>recargarYVolver(n));
       const g=id=>B.querySelector(id);
       ["#ePac"].forEach(id=>g(id).addEventListener("change",()=>{ leer(); pintarEd(); }));
       g("#ePac").addEventListener("input",ev=>{ const p=ev.target.selectionStart, a=ev.target.value.length; ev.target.value=fmtN(num(ev.target.value)); });
