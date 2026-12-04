@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261203e">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261204a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261203e">
-<link rel="stylesheet" href="portada.css?v=20261203e">
-<link rel="stylesheet" href="analisis.css?v=20261203e">
+<link rel="stylesheet" href="armazon.css?v=20261204a">
+<link rel="stylesheet" href="portada.css?v=20261204a">
+<link rel="stylesheet" href="analisis.css?v=20261204a">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -719,8 +719,8 @@ body.baseClara .rotCota{color:#6B5C38;
             <button id="bq">Ir</button>
           </div>
         </div>
-        <div class="blk soloEquipo" style="display:none">
-          <div class="et">Etapa de venta</div>
+        <div class="blk" style="display:none!important" aria-hidden="true">
+          <div class="et">Precio</div>
           <div class="seg" id="segEtapa"></div>
           <div class="pista" id="etapaPista" style="font-size:11.5px;color:var(--muted);margin-top:6px"></div>
         </div>
@@ -793,12 +793,12 @@ body.baseClara .rotCota{color:#6B5C38;
 <!--PT-SSR--><div class="ptRaiz">
   <div class="ptBar" id="ptBar" role="banner">
     <img class="ptBarLogo" src="medios/logo_oscuro.svg" alt="Laureles Campestre">
-    <div class="ptBarB"><div class="ptLang"><button data-l="es" class="on">ES</button><button data-l="en" class="">EN</button><button data-l="fr" class="">FR</button></div><button class="ptWa" data-pt="wa"><svg class="ptIc " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5z"></path><path d="M8.5 10.5h7M8.5 13.5h4.5"></path></svg><span>WhatsApp</span></button><button class="ptPri" data-pt="lotes">Mapa dinámico</button></div>
+    <div class="ptBarB"><button class="ptGer" data-pt="ger" title="Sólo propietarios y administración"><svg class="ptIc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Gerencia</span></button><div class="ptLang"><button data-l="es" class="on">ES</button><button data-l="en" class="">EN</button><button data-l="fr" class="">FR</button></div><button class="ptWa" data-pt="wa"><svg class="ptIc " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5z"></path><path d="M8.5 10.5h7M8.5 13.5h4.5"></path></svg><span>WhatsApp</span></button><button class="ptPri" data-pt="lotes">Mapa dinámico</button></div>
   </div>
 
   <section class="ptHero" id="ptHero">
     <div class="ptHeroBg" style="background-image:url('medios/aerea_hero.jpg')"></div>
-    <div class="ptHeroTop"><div class="ptLang ptLangC"><button data-l="es" class="on">ES</button><button data-l="en" class="">EN</button><button data-l="fr" class="">FR</button></div></div>
+    <div class="ptHeroTop"><button class="ptGer" data-pt="ger" title="Sólo propietarios y administración"><svg class="ptIc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Gerencia</span></button><div class="ptLang ptLangC"><button data-l="es" class="on">ES</button><button data-l="en" class="">EN</button><button data-l="fr" class="">FR</button></div></div>
     <div class="ptHeroIn">
       <img class="ptLogoHero" src="medios/logo_claro.svg" alt="Laureles Campestre, lotes campestres en El Caimo, Armenia, Quindío" width="440" height="283" fetchpriority="high">
       <div class="ptHeroEb">Lotes campestres · El Caimo · Armenia, Quindío</div>
@@ -970,7 +970,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261203e"></script>
+<script src="maplibre-gl.js?v=20261204a"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -992,7 +992,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261203e"></script>
+<script src="lotes.js?v=20261204a"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -2667,7 +2667,7 @@ function cambiarEstado(n,e){
       '<label for="nCl">Nombre del cliente *</label><input type="text" id="nCl" value="'+escH(previo.cliente||"")+'" placeholder="Nombre y apellido del cliente">'+
       '<label for="nDoc">Documento del cliente</label><input type="text" id="nDoc" value="'+escH(previo.cliente_documento||"")+'" placeholder="C.C. o NIT (opcional)">'+
       '<label for="nTel">Teléfono del cliente</label><input type="text" id="nTel" inputmode="tel" value="'+escH(previo.cliente_telefono||"")+'" placeholder="Opcional">')+
-    '<label for="nNot">'+(libera?"Motivo *":"Notas")+'</label><input type="text" id="nNot" placeholder="'+(libera?"Desistió, error, cambio de lote…":"Etapa, forma de pago, acuerdos (opcional)")+'">'+
+    '<label for="nNot">'+(libera?"Motivo *":"Notas")+'</label><input type="text" id="nNot" placeholder="'+(libera?"Desistió, error, cambio de lote…":"Forma de pago, acuerdos (opcional)")+'">'+
     '<div class="pista" id="nErr" style="color:#A3543F;margin-top:10px"></div>';
   document.getElementById("hojaPie").innerHTML =
     '<button class="sec" id="bCancel">Cancelar</button><button class="pri" id="bNeg">'+boton+'</button>';
@@ -2907,7 +2907,7 @@ const ROL = (()=>{
     document.body.classList.toggle("admin", esVentas());
     const b = document.getElementById("bRol");
     const bg = document.getElementById("bGer");
-    if(bg) bg.hidden = !(esVentas() && (libera || (perfil && perfil.rol==="gerencia")));
+    if(bg) bg.hidden = !(esVentas() && (libera || (perfil && (perfil.rol==="gerencia" || perfil.rol==="propietario"))));
     if(b){ b.textContent = esVentas() ? "Administrador" : "Visitante";
            b.classList.toggle("ventas", esVentas());
            b.title = esVentas() ? ("Sesión de "+(nombre()?nombre()+" · ":"")+correo()+" — puede cambiar estados y guardar prospectos")
@@ -3529,29 +3529,29 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261203e"></script>
-<script src="datos-terreno.js?v=20261203e"></script>
-<script src="datos-logo.js?v=20261203e"></script>
-<script src="adaptador.js?v=20261203e"></script>
-<script src="analisis.js?v=20261203e"></script>
-<script src="datos-via.js?v=20261203e"></script>
-<script src="datos-entrada.js?v=20261203e"></script>
-<script src="r3d.js?v=20261203e"></script>
-<script src="datos-arboles.js?v=20261203e"></script>
-<script src="paisaje.js?v=20261203e"></script>
-<script src="recorrido.js?v=20261203e"></script>
-<script src="maqueta.js?v=20261203e"></script>
-<script src="visor360.js?v=20261203e"></script>
-<script src="vuelo.js?v=20261203e"></script>
-<script src="sitios-iconos.js?v=20261203e"></script>
-<script src="armazon.js?v=20261203e"></script>
-<script src="acceso.js?v=20261203e"></script>
-<script src="portada.js?v=20261203e"></script>
-<script src="ia.js?v=20261203e"></script>
-<script src="panel.js?v=20261203e"></script>
-<script src="gerencia.js?v=20261203e"></script>
-<script src="comparador.js?v=20261203e"></script>
-<script src="ayuda.js?v=20261203e"></script>
+<script src="datos-analisis.js?v=20261204a"></script>
+<script src="datos-terreno.js?v=20261204a"></script>
+<script src="datos-logo.js?v=20261204a"></script>
+<script src="adaptador.js?v=20261204a"></script>
+<script src="analisis.js?v=20261204a"></script>
+<script src="datos-via.js?v=20261204a"></script>
+<script src="datos-entrada.js?v=20261204a"></script>
+<script src="r3d.js?v=20261204a"></script>
+<script src="datos-arboles.js?v=20261204a"></script>
+<script src="paisaje.js?v=20261204a"></script>
+<script src="recorrido.js?v=20261204a"></script>
+<script src="maqueta.js?v=20261204a"></script>
+<script src="visor360.js?v=20261204a"></script>
+<script src="vuelo.js?v=20261204a"></script>
+<script src="sitios-iconos.js?v=20261204a"></script>
+<script src="armazon.js?v=20261204a"></script>
+<script src="acceso.js?v=20261204a"></script>
+<script src="portada.js?v=20261204a"></script>
+<script src="ia.js?v=20261204a"></script>
+<script src="panel.js?v=20261204a"></script>
+<script src="gerencia.js?v=20261204a"></script>
+<script src="comparador.js?v=20261204a"></script>
+<script src="ayuda.js?v=20261204a"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");

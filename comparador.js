@@ -72,10 +72,10 @@ const COMPARADOR = window.COMPARADOR = (()=>{
     const precioP = num(st.precioCliente) || E.v;
     const obs=[];
     if(Math.round(b.total)!==Math.round(E.v))
-      obs.push((b.total<E.v?"La propuesta suma ":"La propuesta suma ")+cop(b.total)+": "+(b.total<E.v?cop(E.v-b.total)+" menos":cop(b.total-E.v)+" más")+" que el precio de la etapa ("+cop(E.v)+").");
+      obs.push((b.total<E.v?"La propuesta suma ":"La propuesta suma ")+cop(b.total)+": "+(b.total<E.v?cop(E.v-b.total)+" menos":cop(b.total-E.v)+" más")+" que el precio vigente ("+cop(E.v)+").");
     if(b.dic26 < a.dic26-0.5)
-      obs.push("A diciembre de 2026 la etapa pide "+cop(a.dic26)+" ("+pctTxt(a.dic26/E.v)+"); la propuesta lleva "+cop(b.dic26)+": faltan "+cop(a.dic26-b.dic26)+".");
-    else obs.push("Cumple lo que la etapa pide a diciembre de 2026 ("+cop(a.dic26)+").");
+      obs.push("A diciembre de 2026 el plan estándar pide "+cop(a.dic26)+" ("+pctTxt(a.dic26/E.v)+"); la propuesta lleva "+cop(b.dic26)+": faltan "+cop(a.dic26-b.dic26)+".");
+    else obs.push("Cumple lo que el plan estándar pide a diciembre de 2026 ("+cop(a.dic26)+").");
     if(b.especie26>0) obs.push("De lo pagado en 2026, "+cop(b.especie26)+" es en especie (vehículo, inmueble u otro): su valor hay que confirmarlo con un avalúo.");
     { const sepE=planPago(E.v,st.etapa).inicial; if(b.firma < sepE-0.5) obs.push("A la firma entran "+cop(b.firma)+"; la separación es la cuota inicial completa: "+cop(sepE)+"."); }
     if(b.tarde>0) obs.push(cop(b.tarde)+" quedan después de diciembre de 2028, más allá del plan del proyecto.");
@@ -106,10 +106,10 @@ const COMPARADOR = window.COMPARADOR = (()=>{
     const et=(ETAPAS.find(x=>x.n===st.etapa)||ETAPAS[0]);
     const fila=(t,s,a,b,extra)=>'<tr'+(extra||'')+'><td>'+t+(s?'<small>'+s+'</small>':'')+'</td><td>'+a+'</td><td>'+b+'</td>';
     const d=(a,b)=>{ const x=dif(a,b); return '<td class="'+(x<0?'neg':x>0?'pos':'')+'">'+difTxt(x)+'</td></tr>'; };
-    return '<table class="cmpTab"><thead><tr><th>Concepto</th><th>'+et.l+' (estipulado)</th><th>Propuesta</th><th>Diferencia</th></tr></thead><tbody>'+
-      fila("Precio total","Precio "+et.l+" del lote",cop(R.E.v),cop(R.b.total))+d(R.E.v,R.b.total)+
+    return '<table class="cmpTab"><thead><tr><th>Concepto</th><th>Plan estándar</th><th>Propuesta</th><th>Diferencia</th></tr></thead><tbody>'+
+      fila("Precio total","Precio vigente del lote",cop(R.E.v),cop(R.b.total))+d(R.E.v,R.b.total)+
       fila("A la firma",mesTxt(st.firma),cop(R.a.firma),cop(R.b.firma))+d(R.a.firma,R.b.firma)+
-      fila("Pagado a diciembre de 2026","Cuota inicial de la etapa",cop(R.a.dic26),cop(R.b.dic26),' class="fuerte"')+d(R.a.dic26,R.b.dic26)+
+      fila("Pagado a diciembre de 2026","Cuota inicial (20 %)",cop(R.a.dic26),cop(R.b.dic26),' class="fuerte"')+d(R.a.dic26,R.b.dic26)+
       (R.b.especie26>0 ? fila("· de eso, en especie","Vehículo, inmueble u otro","–",cop(R.b.especie26))+'<td></td></tr>' : '')+
       fila("Enero 2027 a noviembre 2028",R.E.pp.contado?"":(R.E.pp.n+" cuotas de "+cop(R.E.pp.cuota)),R.a.cuotas?cop(R.a.cuotas):"–",R.b.cuotas?cop(R.b.cuotas):"–")+d(R.a.cuotas,R.b.cuotas)+
       fila("Diciembre 2028 en adelante","Cuota final / saldo",R.a.final?cop(R.a.final):"–",R.b.final?cop(R.b.final):"–")+d(R.a.final,R.b.final)+
@@ -119,7 +119,7 @@ const COMPARADOR = window.COMPARADOR = (()=>{
   function pintarResultado(){
     const R=calcular(), box=document.getElementById("cmpRes"); if(!R||!box) return;
     box.innerHTML = tablaHTML(R)+
-      '<div class="cmpVer '+(R.cumple?'ok':'no')+'">'+(R.cumple?'Cumple las condiciones de la etapa.':'No cumple las condiciones de la etapa.')+'</div>'+
+      '<div class="cmpVer '+(R.cumple?'ok':'no')+'">'+(R.cumple?'Cumple las condiciones del plan estándar.':'No cumple las condiciones del plan estándar.')+'</div>'+
       '<ul class="cmpObs">'+R.obs.map(o=>'<li>'+esc(o)+'</li>').join("")+'</ul>';
     guardar(st.lote, st);
   }
@@ -140,7 +140,7 @@ const COMPARADOR = window.COMPARADOR = (()=>{
     const f=LOTES.features.find(x=>x.properties.lote===st.lote);
     c.innerHTML =
       '<div class="cmpCab">'+
-        '<div><label for="cmpEt">Etapa para comparar</label><select id="cmpEt">'+
+        '<div hidden><label for="cmpEt">Precio</label><select id="cmpEt">'+
           ETAPAS.filter(E=>PRECIO_UTIL[E.n]!=null).map(E=>'<option value="'+E.n+'"'+(E.n===st.etapa?' selected':'')+'>'+E.l+' · '+cop(precio(f.properties,E.n))+'</option>').join("")+'</select></div>'+
         '<div><label for="cmpFirma">Mes de firma</label><input type="month" id="cmpFirma" value="'+esc(st.firma)+'"></div>'+
         '<div><label for="cmpCli">Cliente</label><input type="text" id="cmpCli" value="'+esc(st.cliente)+'" placeholder="Nombre del cliente"></div>'+
@@ -204,9 +204,9 @@ const COMPARADOR = window.COMPARADOR = (()=>{
       '</style></head><body>'+
       '<div class="cab">'+logo+'<div class="d"><b>Century 21 DAB · Gerencia técnica</b><br>'+new Date().toLocaleDateString("es-CO")+'</div></div>'+
       '<h1>Lote '+st.lote+' · Forma de pago</h1>'+
-      '<div class="sub">'+(st.cliente?'Cliente: '+esc(st.cliente)+' · ':'')+'Precio '+et.l+' ('+esc(et.d)+') frente a la propuesta</div>'+
+      '<div class="sub">'+(st.cliente?'Cliente: '+esc(st.cliente)+' · ':'')+'Precio vigente y plan estándar frente a la propuesta</div>'+
       tablaHTML(R)+
-      '<div class="ver '+(R.cumple?'ok':'no')+'">'+(R.cumple?'Cumple las condiciones de la etapa.':'No cumple las condiciones de la etapa.')+'</div>'+
+      '<div class="ver '+(R.cumple?'ok':'no')+'">'+(R.cumple?'Cumple las condiciones del plan estándar.':'No cumple las condiciones del plan estándar.')+'</div>'+
       '<h2>Para tener en cuenta</h2><ul>'+R.obs.map(o=>'<li>'+esc(o)+'</li>').join("")+'</ul>'+
       '<h2>Detalle de la propuesta</h2><table class="det"><thead><tr><th>Pago</th><th>Tipo</th><th>Cuándo</th><th>Valor</th></tr></thead><tbody>'+filasDet+
       '<tr class="fuerte"><td>Total</td><td></td><td></td><td>'+cop(R.b.total)+'</td></tr></tbody></table>'+

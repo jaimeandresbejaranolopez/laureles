@@ -57,7 +57,16 @@
   background:radial-gradient(120% 80% at 50% 42%,rgba(18,26,16,.35) 0%,rgba(18,26,16,.72) 62%,rgba(14,20,12,.92) 100%),
              linear-gradient(180deg,rgba(14,20,12,.55),rgba(14,20,12,0) 30%,rgba(14,20,12,0) 60%,rgba(14,20,12,.85))}
 @keyframes ptZoom{from{transform:scale(1)}to{transform:scale(1.08) translate(-1%,1%)}}
-.ptHeroTop{position:absolute;top:max(18px,env(safe-area-inset-top));right:max(16px,calc(50% - 600px))}
+.ptHeroTop{position:absolute;top:max(18px,env(safe-area-inset-top));right:max(16px,calc(50% - 600px));display:flex;align-items:center;gap:10px}
+/* 04/12/2026 — botón de Gerencia (sólo propietarios y administración) */
+.ptRaiz .ptGer{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--pt-line);background:transparent;color:var(--pt-forest);
+  border-radius:999px;padding:8px 13px;font:600 12.5px var(--sans);letter-spacing:.02em;cursor:pointer;transition:background .2s,border-color .2s}
+.ptRaiz .ptGer .ptIc{width:15px;height:15px}
+.ptRaiz .ptGer:hover{border-color:var(--pt-gold-2);background:rgba(155,122,72,.08)}
+.ptRaiz .ptGer:focus-visible{outline:2px solid var(--pt-gold-2);outline-offset:3px}
+.ptHeroTop .ptGer{color:rgba(246,244,236,.88);border-color:rgba(246,244,236,.35);background:rgba(14,20,12,.25);backdrop-filter:blur(6px)}
+.ptHeroTop .ptGer:hover{background:rgba(14,20,12,.45);border-color:rgba(246,244,236,.6)}
+@media (max-width:640px){ .ptRaiz .ptGer span{display:none} .ptRaiz .ptGer{padding:8px 10px} }
 .ptHeroTop .ptLang{border-color:rgba(246,244,236,.35);background:rgba(14,20,12,.25);backdrop-filter:blur(6px)}
 .ptHeroTop .ptLang button{color:rgba(246,244,236,.8)}
 .ptHeroTop .ptLang button.on{background:var(--pt-on);color:var(--pt-forest)}

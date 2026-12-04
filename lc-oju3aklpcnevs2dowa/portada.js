@@ -348,16 +348,19 @@ function html(){
       <div class="ptEtM"><span>${t.mu} <b>${en?"COP "+e.mu.toLocaleString("en-US"):"$"+miles(e.mu)}</b></span><span>${t.mp} <b>${en?"COP "+e.mp.toLocaleString("en-US"):"$"+miles(e.mp)}</b></span></div>
     </div>`).join("");
   const langs = ["es","en","fr"].map(k=>`<button data-l="${k}" class="${k===l?"on":""}">${k.toUpperCase()}</button>`).join("");
+  /* 04/12/2026 — acceso a Gerencia: sólo propietarios y administración (entran con su cuenta) */
+  const gerT = l==="en" ? "Management" : (l==="fr" ? "Gestion" : "Gerencia");
+  const ger = `<button class="ptGer" data-pt="ger" title="${l==="en"?"Owners and management only":(l==="fr"?"Réservé aux propriétaires et à la direction":"Sólo propietarios y administración")}"><svg class="ptIc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>${gerT}</span></button>`;
 
   return `
   <div class="ptBar" id="ptBar" role="banner">
     <img class="ptBarLogo" src="${"medios/logo_oscuro.svg"}" alt="Laureles Campestre">
-    <div class="ptBarB"><div class="ptLang">${langs}</div><button class="ptWa" data-pt="wa">${ic("chat")}<span>${t.navWa}</span></button><button class="ptPri" data-pt="lotes">${t.nav}</button></div>
+    <div class="ptBarB">${ger}<div class="ptLang">${langs}</div><button class="ptWa" data-pt="wa">${ic("chat")}<span>${t.navWa}</span></button><button class="ptPri" data-pt="lotes">${t.nav}</button></div>
   </div>
 
   <section class="ptHero" id="ptHero">
     <div class="ptHeroBg" style="background-image:url('${IMG("hero")}')"></div>
-    <div class="ptHeroTop"><div class="ptLang ptLangC">${langs}</div></div>
+    <div class="ptHeroTop">${ger}<div class="ptLang ptLangC">${langs}</div></div>
     <div class="ptHeroIn">
       <img class="ptLogoHero" src="medios/logo_claro.svg" alt="Laureles Campestre, lotes campestres en El Caimo, Armenia, Quindío" width="440" height="283" fetchpriority="high">
       <div class="ptHeroEb">${t.hEb}</div>
@@ -455,6 +458,14 @@ function html(){
   </section>`;
 }
 
+/* Gerencia: con sesión del equipo abre el tablero (la base decide si la cuenta puede verlo);
+   sin sesión pide el ingreso y al entrar lo abre. */
+function abrirGerencia(){
+  const ir = ()=>{ if(window.GERENCIA) GERENCIA.abrir(); };
+  try{ if(window.ROL && ROL.esVentas()){ ir(); return; } }catch(e){}
+  if(window.ACCESO && ACCESO.formAdmin) ACCESO.formAdmin(ir); else ir();
+}
+
 /* --------------------------------------------------------------- montaje */
 let raiz = null;
 function irA(id){ const s=document.getElementById(id); if(s) wel.scrollTo({top:s.offsetTop-64, behavior:"smooth"}); }
@@ -466,6 +477,7 @@ function pintar(){
   raiz.querySelectorAll("[data-pt]").forEach(b=>b.addEventListener("click", ev=>{
     const a = b.dataset.pt;
     if(a==="mas"){ ev.preventDefault(); irA("ptValor"); return; }
+    if(a==="ger"){ abrirGerencia(); return; }
     if(a==="lotes"){ const sb=document.getElementById("startBtn"); if(sb) sb.click(); return; }
     if(a==="wa"){ const t=TX[lang()]||TX.es; if(typeof window.abrirWhatsApp==="function") window.abrirWhatsApp(t.waTxt); return; }
     if(a==="waP"){ const t=TX[lang()]||TX.es; if(typeof window.abrirWhatsApp==="function") window.abrirWhatsApp(t.waTxt, "portada"); return; }

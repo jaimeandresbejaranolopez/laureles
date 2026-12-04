@@ -25,7 +25,7 @@
 const GERENCIA = window.GERENCIA = (()=>{
   const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
   const MEDIOS = {dinero:"Dinero", vehiculo:"Vehículo", cdt:"CDT", inmueble:"Inmueble", otro:"Otro"};
-  const TIPO = {etapa:"Plan de la etapa", personalizado:"Personalizado", por_definir:"Por definir"};
+  const TIPO = {etapa:"Plan estándar", personalizado:"Personalizado", por_definir:"Por definir"};
   const LIM_INI = "2026-12", CUO_INI = "2027-01", FINAL = "2028-12";
   const C_REAL = "#1F7A4D", C_PROG = "#C7891F";        /* validados: CVD ΔE 12,2 · normal 22,8 */
   const SIN = "NO_DISPONIBLE";
@@ -84,13 +84,93 @@ const GERENCIA = window.GERENCIA = (()=>{
         pedir("laureles_visitas?select=id,nombre,lote,fecha,hora,franja,estado,creado&order=fecha.desc&limit=500", t).catch(()=>[]),
         pedir("laureles_prospectos?select=id,lote,nombre,etapa,precio_cop,origen,creado&order=creado.desc&limit=300", t).catch(()=>[])
       ]);
-      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, cuando:new Date()};
+      let fase1=false; try{ await pedir("laureles_recaudos?select=constancia,verificado,recibo_no&limit=1", t); fase1=true; }catch(e){}
+      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, cuando:new Date(), fase1};
       modelo(); pintar();
     }catch(e){
       const L=raiz && raiz.querySelector(".gzL");
       if(L) L.innerHTML='<div class="gzMsg"><b>No se pudo cargar el tablero.</b><br>'+esc(e.message)+'<br><button class="gzBtn" id="gzReint">Reintentar</button></div>';
       const b=raiz && raiz.querySelector("#gzReint"); if(b) b.onclick=cargar;
     }finally{ cargando=false; }
+  }
+
+  /* ------------------- archivos privados y recibos (04/12/2026) -------------------
+     Constancias en el espacio privado "laureles-gerencia": se suben y se leen con un
+     enlace que vence en 5 minutos; no se borran. El recibo toma su número consecutivo
+     de la base (laureles_emitir_recibo) y se imprime o guarda en PDF desde el navegador. */
+  const BUCKET="laureles-gerencia";
+  const TIPOS_OK=["image/jpeg","image/png","image/webp","image/heic","image/heif","application/pdf"];
+  async function subirArchivo(file, carpeta){
+    if(!file) return null;
+    if(file.size>15*1024*1024) throw new Error("El archivo pesa más de 15 MB.");
+    if(file.type && !TIPOS_OK.includes(file.type)) throw new Error("Sube una foto (JPG, PNG) o un PDF.");
+    const t=await ROL.token(); if(!t) throw new Error("La sesión venció: vuelve a entrar.");
+    const nom=(file.name||"archivo").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w.\-]+/g,"_").slice(-60);
+    const ruta=carpeta+"/"+Date.now()+"-"+nom;
+    const r=await fetch(base()+"/storage/v1/object/"+BUCKET+"/"+ruta,{method:"POST",
+      headers:{"apikey":CFG.supabaseKey,"Authorization":"Bearer "+t,"Content-Type":file.type||"application/octet-stream","x-upsert":"false"},body:file});
+    if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error("No se pudo subir el archivo: "+(j.message||j.error||r.status)); }
+    return ruta;
+  }
+  async function abrirArchivo(ruta){
+    const w=window.open("","_blank");
+    try{
+      const t=await ROL.token(); if(!t) throw new Error("La sesión venció: vuelve a entrar.");
+      const r=await fetch(base()+"/storage/v1/object/sign/"+BUCKET+"/"+ruta.split("/").map(encodeURIComponent).join("/"),{method:"POST",
+        headers:{"apikey":CFG.supabaseKey,"Authorization":"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({expiresIn:300})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.signedURL) throw new Error(j.message||"No se pudo abrir el archivo.");
+      if(w) w.location=base()+"/storage/v1"+j.signedURL; else location.href=base()+"/storage/v1"+j.signedURL;
+    }catch(e){ if(w) w.close(); avisar(e.message,5000); }
+  }
+  function letras(n){
+    n=Math.round(n); if(n===0) return "cero";
+    const U=["","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","trece","catorce","quince","dieciséis","diecisiete","dieciocho","diecinueve","veinte","veintiuno","veintidós","veintitrés","veinticuatro","veinticinco","veintiséis","veintisiete","veintiocho","veintinueve"];
+    const D=["","","","treinta","cuarenta","cincuenta","sesenta","setenta","ochenta","noventa"];
+    const C=["","ciento","doscientos","trescientos","cuatrocientos","quinientos","seiscientos","setecientos","ochocientos","novecientos"];
+    const cien=x=>{ if(x===100) return "cien"; const c=Math.floor(x/100), r=x%100; let t=c?C[c]:"";
+      if(r){ const rr = r<30 ? U[r] : D[Math.floor(r/10)]+(r%10?" y "+U[r%10]:""); t=(t?t+" ":"")+rr; } return t; };
+    const mil=x=>{ const m=Math.floor(x/1000), r=x%1000; let t=m ? (m===1?"mil":cien(m).replace(/uno$/,"un").replace(/veintiun$/,"veintiún")+" mil") : ""; if(r) t=(t?t+" ":"")+cien(r); return t; };
+    const M=Math.floor(n/1e6), r=n%1e6; let t="";
+    if(M) t = M===1 ? "un millón" : mil(M).replace(/uno$/,"un").replace(/veintiun$/,"veintiún")+" millones";
+    if(r) t=(t?t+" ":"")+mil(r);
+    return t+((M && !r)?" de":"");
+  }
+  async function imprimirRecibo(x){
+    const w=window.open("","_blank");
+    if(!w){ avisar("El navegador bloqueó la ventana: permite ventanas emergentes para este sitio.",6000); return null; }
+    w.document.write('<p style="font-family:Arial;padding:30px">Preparando el recibo…</p>');
+    try{
+      const row = x.recibo_no ? x : await escribir("rpc/laureles_emitir_recibo","POST",{p_id:x.id});
+      const f=M && M.filas.find(z=>z.n===row.lote), pac=f&&f.pactado ? Number(f.pactado) : 0;
+      const hasta=D.recaudos.filter(z=>z.lote===row.lote && !z.anulado && (z.fecha<row.fecha || (z.fecha===row.fecha && z.id<=row.id))).reduce((a,z)=>a+Number(z.valor),0);
+      const logo = window.__LOGO_PDF_B64 ? '<img class="logo" src="data:image/jpeg;base64,'+window.__LOGO_PDF_B64+'" alt="Laureles Campestre">' : '<b style="color:#F4F2EA;font-size:18px">LAURELES CAMPESTRE</b>';
+      const no=String(row.recibo_no).padStart(5,"0");
+      const fila=(k,v)=>'<tr><th>'+k+'</th><td>'+v+'</td></tr>';
+      const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo '+no+' · Lote '+row.lote+'</title><style>'+
+        '@page{size:letter;margin:14mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#23291F;margin:0;font-size:12.5px;background:#fff}.hoja{max-width:760px;margin:24px auto;padding:0 16px}@media print{.hoja{max-width:none;margin:0;padding:0}}'+
+        '.cab{background:#32402F;color:#F4F2EA;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #9B7A48}.logo{height:46px}'+
+        '.cab .d{text-align:right}.cab .d small{display:block;color:#C9B48E;font-size:10px;letter-spacing:.12em;text-transform:uppercase}.cab .d b{font-size:22px;letter-spacing:.04em}'+
+        'h1{font-size:15px;color:#32402F;margin:18px 0 8px}table{width:100%;border-collapse:collapse}th{width:34%;text-align:left;color:#6B6F63;font-weight:normal;padding:7px 8px;border-bottom:1px solid #E2DED2;vertical-align:top}'+
+        'td{padding:7px 8px;border-bottom:1px solid #E2DED2;font-weight:bold}.valor{font-size:20px;color:#32402F}.letras{font-weight:normal;font-style:italic;color:#3E4A3D;font-size:11.5px;display:block;margin-top:3px}'+
+        '.est{margin-top:12px;padding:8px 10px;border-radius:4px;font-size:11.5px}.ok{background:#E7F2EA;color:#2E6B45}.pend{background:#FBF3E2;color:#8A6A2E}'+
+        '.firmas{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:56px}.firmas div{border-top:1px solid #23291F;padding-top:6px;font-size:11px;color:#6B6F63}'+
+        '.sal{font-size:9.5px;color:#6B6F63;font-style:italic;margin-top:22px}</style></head><body>'+
+        '<div class="hoja">'+'<div class="cab">'+logo+'<div class="d"><small>Recibo de caja</small><b>Nº '+no+'</b></div></div>'+
+        '<h1>Laureles Campestre · El Caimo, Armenia, Quindío</h1>'+
+        '<table>'+fila("Fecha del pago",esc(fecha(row.fecha+"T12:00:00")))+fila("Lote",row.lote)+fila("Recibimos de",esc((f&&f.cliente)||"—"))+
+          fila("La suma de",'<span class="valor">'+cop(row.valor)+'</span><span class="letras">'+esc(letras(Number(row.valor)))+' pesos m/cte.</span>')+
+          fila("Por concepto de",esc(row.concepto||"Abono al lote "+row.lote))+fila("Medio",esc(MEDIOS[row.medio]||row.medio))+
+          (row.referencia?fila("Soporte o referencia",esc(row.referencia)):"")+
+          (pac?fila("Valor pactado del lote",cop(pac))+fila("Total recibido con este pago",cop(hasta))+fila("Saldo pendiente",cop(Math.max(0,pac-hasta))):"")+
+        '</table>'+
+        (row.verificado?'<div class="est ok">Pago verificado por '+esc(row.verificado_por||"")+' el '+esc(fecha(row.verificado_en))+'.</div>':'<div class="est pend">Pago registrado, pendiente de verificación contra el extracto.</div>')+
+        '<div class="firmas"><div>Firma y sello · recibe</div><div>Registrado por '+esc(row.registrado_por||"")+'</div></div>'+
+        '<div class="sal">Emitido el '+esc(new Date().toLocaleDateString("es-CO",{dateStyle:"long"}))+'. Este recibo no reemplaza la factura electrónica cuando la ley la exija.</div></div>'+
+        '<script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>';
+      w.document.open(); w.document.write(html); w.document.close();
+      return row;
+    }catch(e){ w.close(); avisar(e.message,6000); return null; }
   }
 
   /* ------------------------------ modelo ------------------------------ */
@@ -155,7 +235,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     conPlan.forEach(r=>r.q.forEach(x=>{ T.medProg[x.medio]=(T.medProg[x.medio]||0)+x.valor; }));
     D.recaudos.filter(x=>!x.anulado).forEach(x=>{ T.medRec[x.medio]=(T.medRec[x.medio]||0)+Number(x.valor||0); });
     T.tipos = {};
-    filas.forEach(r=>{ const k = !r.plan ? "sin" : (r.q.length ? (r.plan.tipo==="etapa" ? "E"+(r.etapa||"?") : "personalizado") : "por_definir");
+    filas.forEach(r=>{ const k = !r.plan ? "sin" : (r.q.length ? (r.plan.tipo==="etapa" ? "estandar" : "personalizado") : "por_definir");
       T.tipos[k]=(T.tipos[k]||0)+1; });
     /* planes de lotes que hoy están disponibles (liberados después de registrar el plan) */
     T.huerfanos = D.planes.filter(pl=>{ const e=estado[pl.lote]; return !e || e==="disponible"; }).map(pl=>pl.lote);
@@ -336,7 +416,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     const a=+T.anio;
     let h='<section class="gzSec"><h3>Inventario</h3><p class="gzSub">Estado real de los '+tot+' lotes en la base de datos, con lo separado y vendido por cada canal.</p>'+
       '<div class="gzK">'+
-        kpi("Disponibles", T.disp, inv ? "Valen "+mm(inv.v)+" a lista "+et.l : "")+
+        kpi("Disponibles", T.disp, inv ? "Valen "+mm(inv.v)+" a precio vigente" : "")+
         kpi("Separados", T.sep, "Fajardo "+T.canal.fajardo.sep+" · Century 21 "+T.canal.c21.sep+(T.canal.sin.sep?" · sin canal "+T.canal.sin.sep:""))+
         kpi("Vendidos", T.ven, "Fajardo "+T.canal.fajardo.ven+" · Century 21 "+T.canal.c21.ven+(T.canal.sin.ven?" · sin canal "+T.canal.sin.ven:""))+
         kpi("Comprometido", Math.round(comp/tot*100)+" %", comp+" de "+tot+" lotes separados o vendidos")+
@@ -352,13 +432,13 @@ const GERENCIA = window.GERENCIA = (()=>{
           '<td class="n">'+(c.n?mm(c.pact)+'<div class="mut">'+c.n+' con precio</div>':'<span class="nd">'+SIN+'</span>')+'</td><td class="n">'+(c.rec?mm(c.rec):'$0')+'</td></tr>'; }).join("")+
       '<tr class="tot"><td>Total</td><td class="n">'+T.sep+'</td><td class="n">'+T.ven+'</td><td class="n">'+comp+'</td><td class="n">'+mm(T.pactado)+'</td><td class="n">'+mm(T.recaudado)+'</td></tr></tbody></table></div></section>'+
 
-      '</div>'+seccionEtapas();
+      '</div>';
 
     const cobertura = T.neg ? Math.round(T.conPlan/T.neg*100) : 0;
     h+='<section class="gzSec"><h3>Recaudo</h3><p class="gzSub">Programado según la forma de pago registrada de cada negocio, menos lo ya recibido. Las cuotas se cuentan vencidas cuando termina su mes.</p>'+
       (T.conPlan<T.neg ? '<div class="gzAviso" style="margin-bottom:12px"><b>Forma de pago registrada en '+T.conPlan+' de '+T.neg+' negocios ('+cobertura+' %).</b> Las proyecciones sólo suman esos '+T.conPlan+'. '+
         'Los otros '+(T.neg-T.conPlan)+' aparecen como '+SIN+' en Cartera y pagos: ábrelos ahí y registra el precio y el plan.'+
-        (T.sinPrecioE1?' Como referencia, los lotes sin precio registrado valen '+mm(T.sinPrecioE1)+' a la lista vigente (no es lo pactado).':'')+'</div>' : '')+
+        (T.sinPrecioE1?' Como referencia, los lotes sin precio registrado valen '+mm(T.sinPrecioE1)+' al precio vigente (no es lo pactado).':'')+'</div>' : '')+
       '<div class="gzK">'+
         kpi("Recaudado a hoy", mm(T.recaudado), (k=>k+(k===1?" pago registrado":" pagos registrados"))(D.recaudos.filter(x=>!x.anulado).length), "ok")+
         kpi("Por recaudar a dic-"+String(a).slice(2), mm(T.pend1), "Lo programado hasta el 31 de diciembre de "+a+" que aún no entra")+
@@ -369,7 +449,7 @@ const GERENCIA = window.GERENCIA = (()=>{
 
     const tipos=T.tipos, medios=Object.keys(MEDIOS).filter(k=>T.medProg[k]||T.medRec[k]);
     h+='<div class="gzG2"><section class="gzSec"><h3>Formas de pago</h3><p class="gzSub">Cómo quedó pactado cada negocio separado o vendido.</p><div class="gzTb"><table><thead><tr><th>Forma de pago</th><th class="n">Negocios</th></tr></thead><tbody>'+
-      Object.keys(tipos).sort((x,y)=>tipos[y]-tipos[x]).map(k=>'<tr><td>'+({sin:'<span class="nd">'+SIN+'</span> · sin registrar', por_definir:'Precio registrado, cronograma por definir', personalizado:'Personalizado (pagos pactados aparte)'}[k] || ('Plan de la etapa '+k+(ETAPAS_HIST[+k.slice(1)-1]?' · '+esc(ETAPAS_HIST[+k.slice(1)-1].d):'')))+'</td><td class="n">'+tipos[k]+'</td></tr>').join("")+
+      Object.keys(tipos).sort((x,y)=>tipos[y]-tipos[x]).map(k=>'<tr><td>'+({sin:'<span class="nd">'+SIN+'</span> · sin registrar', por_definir:'Precio registrado, cronograma por definir', personalizado:'Personalizado (pagos pactados aparte)', estandar:'Plan estándar: 20 % inicial, cuotas y cuota final'}[k] || k)+'</td><td class="n">'+tipos[k]+'</td></tr>').join("")+
       '</tbody></table></div></section>'+
       '<section class="gzSec"><h3>Medios de pago</h3><p class="gzSub">Programado y recibido según el medio: dinero, vehículos, CDT, inmuebles.</p>'+
       (medios.length ? '<div class="gzTb"><table><thead><tr><th>Medio</th><th class="n">Programado</th><th class="n">Recibido</th></tr></thead><tbody>'+
@@ -379,41 +459,6 @@ const GERENCIA = window.GERENCIA = (()=>{
     return h;
   }
 
-  /* lotes negociados en cada etapa a la fecha, y lo que vale lo que queda con cada lista */
-  function seccionEtapas(){
-    const T=M.T, por={}; let sinEt={n:0,ven:0,sep:0};
-    M.filas.forEach(r=>{ const k=r.etapa||0, o = k ? (por[k]=por[k]||{n:0,ven:0,sep:0,pact:0,m2:0}) : sinEt;
-      o.n++; if(r.e==="vendido") o.ven++; else o.sep++; if(k){ if(r.pactado) o.pact+=r.pactado; o.m2+=r.p.area_m2||0; } });
-    const e1=T.e1, quedanE1=e1.libre/e1.prom;
-    let h='<section class="gzSec"><h3>Lotes por etapa</h3><p class="gzSub">Negocios registrados en cada etapa a la fecha y valor de los '+T.disp+' lotes disponibles con cada lista (área útil × precio útil + protección × precio de protección).</p>'+
-      '<div class="gzTb"><table class="media"><thead><tr><th>Lista</th><th>Condición</th><th class="n">Negociados</th><th class="n">Vendidos</th><th class="n">Separados</th><th class="n">Pactado</th><th class="n">Inventario disponible</th></tr></thead><tbody>';
-    let tn=0, tv=0, ts=0, tp=0;
-    ETAPAS_HIST.filter(et=>et.n===3||et.n===4||por[et.n]).map(et=>({et, v:(T.inv.find(z=>z.et.n===et.n)||{}).v})).forEach(x=>{ const o=por[x.et.n]||{n:0,ven:0,sep:0,pact:0,m2:0}; tn+=o.n; tv+=o.ven; ts+=o.sep; tp+=o.pact;
-      h+='<tr'+(x.et.n===S.etapa?' style="font-weight:700"':'')+'><td>'+x.et.l+'</td><td class="mut">'+esc(x.et.d)+
-        (false?'<div class="mut">Cupo 30 %: quedan '+m2f(e1.libre)+' (≈ '+quedanE1.toLocaleString("es-CO",{maximumFractionDigits:1})+' lotes)</div>':'')+'</td>'+
-        '<td class="n"><b>'+o.n+'</b></td><td class="n">'+o.ven+'</td><td class="n">'+o.sep+'</td><td class="n">'+(o.pact?mm(o.pact):'—')+'</td><td class="n">'+(x.v!=null?mm(x.v):'—')+'</td></tr>'; });
-    if(sinEt.n) h+='<tr><td><span class="nd">Sin etapa</span></td><td class="mut">Negocios sin etapa registrada</td><td class="n"><b>'+sinEt.n+'</b></td><td class="n">'+sinEt.ven+'</td><td class="n">'+sinEt.sep+'</td><td class="n">—</td><td class="n">—</td></tr>';
-    h+='<tr class="tot"><td colspan="2">Total negociados · disponibles '+T.disp+'</td><td class="n">'+(tn+sinEt.n)+'</td><td class="n">'+(tv+sinEt.ven)+'</td><td class="n">'+(ts+sinEt.sep)+'</td><td class="n">'+mm(tp)+'</td><td class="n"></td></tr>';
-    return h+'</tbody></table></div></section>';
-  }
-  function seccionE1(){
-    const e=M.T.e1, pc=v=>(v/e.cupo*100);
-    const seg2=(v,c,t,extra)=>v>0?'<i style="flex:'+v.toFixed(0)+';background:'+c+(extra||'')+'" title="'+t+': '+m2f(v)+'">'+(pc(v)>=9?Math.round(pc(v))+' %':'')+'</i>':'';
-    return '<section class="gzSec"><h3>Cupo de la etapa 1</h3><p class="gzSub">La etapa 1 (contado, −20 %) es sólo el 30 % del área vendible: '+m2f(e.cupo)+' de '+m2f(e.total)+'. Así se va gastando, con los negocios registrados en etapa 1.</p>'+
-      '<div class="gzK">'+
-        kpi("Usado en etapa 1", Math.round(pc(e.usado))+" %", m2f(e.usado)+" en "+(e.nVen+e.nSep)+" lotes ("+e.nVen+" vendidos, "+e.nSep+" separados)", pc(e.usado)>=85?"mal":"")+
-        kpi("Queda del cupo", m2f(e.libre), "≈ "+(e.libre/e.prom).toLocaleString("es-CO",{maximumFractionDigits:1})+" lotes de tamaño promedio ("+m2f(e.prom)+")", e.libre<=0?"mal":"ok")+
-        kpi("Sin etapa registrada", e.nSin, e.nSin?m2f(e.sinEt)+" separados o vendidos sin etapa: si fueran etapa 1 usarían "+Math.round(e.sinEt/e.cupo*100)+" % del cupo":"Todos los negocios tienen etapa")+
-      '</div>'+
-      '<div style="margin-top:14px" class="gzBar" role="img" aria-label="Cupo de etapa 1: '+Math.round(pc(e.usado))+' por ciento usado">'+
-        seg2(e.ven,"#C0392B","Vendido en E1")+seg2(e.sep,"#C48A2A","Separado en E1")+
-        seg2(e.libre,"#4C8862","Libre")+'</div>'+
-      '<div class="gzLey"><span><i style="background:#C0392B"></i>Vendido E1 '+m2f(e.ven)+'</span><span><i style="background:#C48A2A"></i>Separado E1 '+m2f(e.sep)+'</span>'+
-        '<span><i style="background:#4C8862"></i>Libre '+m2f(e.libre)+'</span></div>'+
-      (e.usado>e.cupo?'<div class="gzAviso rojo" style="margin-top:10px">El cupo de etapa 1 está excedido en '+m2f(e.usado-e.cupo)+'.</div>':'')+
-      (e.lotes.length?'<p class="gzSub" style="margin:10px 0 0">Lotes en etapa 1: '+e.lotes.join(", ")+'.</p>':'')+
-    '</section>';
-  }
   function vCartera(){
     let f=M.filas.filter(r=>(filtroC==="todos"||(r.canal||"sin")===filtroC) && (filtroE==="todos"||r.e===filtroE) &&
       (filtroP==="todos" || (filtroP==="sin" && !r.q.length) || (filtroP==="mora" && r.mora>0) || (filtroP==="mes" && r.prox && r.prox.mes<=M.hoyM)));
@@ -427,7 +472,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     f.forEach(r=>{
       if(r.pactado) sp+=r.pactado; sr+=r.recTot; if(r.saldo!=null) ss+=r.saldo;
       const fp = !r.plan ? '<span class="nd">'+SIN+'</span>' :
-        (r.q.length ? (r.plan.tipo==="etapa" ? "Plan E"+(r.etapa||"?") : "Personalizado")+'<div class="mut">'+r.q.length+' pagos · hasta '+mesTxt(r.q[r.q.length-1].mes)+'</div>' : 'Por definir<div class="mut">sólo precio</div>');
+        (r.q.length ? (r.plan.tipo==="etapa" ? "Plan estándar" : "Personalizado")+'<div class="mut">'+r.q.length+' pagos · hasta '+mesTxt(r.q[r.q.length-1].mes)+'</div>' : 'Por definir<div class="mut">sólo precio</div>');
       const prox = r.prox ? (r.mora>0 ? '<span class="gzChip mora">Mora '+mm(r.mora)+'</span><div class="mut">desde '+mesTxt(primerVencido(r))+'</div>' :
           '<b>'+mm(r.prox.valor)+'</b><div class="mut">'+mesLargo(r.prox.mes)+' · '+MEDIOS[r.prox.medio]+'</div>') :
         (r.q.length ? '<span class="gzChip okc">Pagado</span>' : '<span class="mut">—</span>');
@@ -491,7 +536,6 @@ const GERENCIA = window.GERENCIA = (()=>{
     M.filas.filter(r=>r.mora>0).forEach(r=>A.push({nivel:"rojo", lote:r.n, t:"Lote "+r.n+" en mora: "+cop(r.mora)+" vencidos sin pagar desde "+mesLargo(primerVencido(r))+".", v:r.mora}));
     M.filas.filter(r=>r.prox && r.prox.mes===M.hoyM && r.mora===0).forEach(r=>A.push({nivel:"amar", lote:r.n, t:"Lote "+r.n+" debe pagar este mes "+cop(r.prox.valor)+" ("+MEDIOS[r.prox.medio]+(r.prox.concepto?", "+r.prox.concepto:"")+").", v:r.prox.valor}));
     M.filas.filter(r=>r.prox && r.prox.mes===sumaMes(M.hoyM,1) && r.mora===0).forEach(r=>A.push({nivel:"info", lote:r.n, t:"Lote "+r.n+" paga el próximo mes "+cop(r.prox.valor)+".", v:r.prox.valor}));
-    const e1=M.T.e1; if(false && e1.usado>=e1.cupo*0.85) A.push({nivel:e1.usado>e1.cupo?"rojo":"amar", t:"Cupo de etapa 1 al "+Math.round(e1.usado/e1.cupo*100)+" %: quedan "+m2f(e1.libre)+"."});
     const sinPlan=M.filas.filter(r=>!r.q.length);
     if(sinPlan.length) A.push({nivel:"amar", t:sinPlan.length+" negocios sin forma de pago registrada: lotes "+sinPlan.map(r=>r.n).join(", ")+"."});
     const sinCli=M.filas.filter(r=>r.clientePend);
@@ -526,7 +570,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       (vis.length?'<div class="gzLst">'+vis.map(v=>'<div><span class="cu">'+fecha(v.fecha+"T12:00:00")+'</span><span class="tx">'+esc(v.nombre||"")+(v.lote?' · lote '+v.lote:'')+'<br><span class="mut">'+esc(v.hora||v.franja||"")+' · '+esc(v.estado||"")+'</span></span></div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">No hay visitas agendadas desde hoy.</div>')+'</section>'+
       '<section class="gzSec"><h3>Prospectos recientes</h3>'+
-      (D.prospectos.length?'<div class="gzLst">'+D.prospectos.slice(0,12).map(p=>'<div><span class="cu">'+fecha(p.creado)+'</span><span class="tx">'+esc(p.nombre||"")+(p.lote?' · lote '+p.lote:'')+(p.etapa?' · E'+p.etapa:'')+'<br><span class="mut">'+esc(p.origen||"")+'</span></span>'+(p.precio_cop?'<span class="va">'+mm(p.precio_cop)+'</span>':'')+'</div>').join("")+'</div>'
+      (D.prospectos.length?'<div class="gzLst">'+D.prospectos.slice(0,12).map(p=>'<div><span class="cu">'+fecha(p.creado)+'</span><span class="tx">'+esc(p.nombre||"")+(p.lote?' · lote '+p.lote:'')+''+'<br><span class="mut">'+esc(p.origen||"")+'</span></span>'+(p.precio_cop?'<span class="va">'+mm(p.precio_cop)+'</span>':'')+'</div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">Sin prospectos registrados.</div>')+'</section></div>';
     return h;
   }
@@ -554,8 +598,8 @@ const GERENCIA = window.GERENCIA = (()=>{
 
   /* ------------------------------ editor de un lote ------------------------------ */
   function planEtapa(v, e, firma){
-    const pp=planPago(v, e), out=[], sep=Math.min(SEPARACION, pp.inicial);
-    out.push({mes:firma, concepto:"Separación", medio:"dinero", valor:Math.round(sep)});
+    const pp=planPago(v, e), out=[], sep=(e===4) ? pp.inicial : Math.min(SEPARACION, pp.inicial);
+    out.push({mes:firma, concepto:(e===4?"Cuota inicial (20 %) · separación":"Separación"), medio:"dinero", valor:Math.round(sep)});
     const lim = (e===3) ? "2027-01" : LIM_INI;   /* E3: contado hasta el 30-ene-2027 */
     const mIni = firma > lim ? firma : lim;
     if(pp.inicial-sep > 0.5) out.push({mes:mIni, concepto:pp.contado?"Saldo de contado":"Resto de la cuota inicial", medio:"dinero", valor:Math.round(pp.inicial-sep)});
@@ -593,21 +637,20 @@ const GERENCIA = window.GERENCIA = (()=>{
 
     function total(){ return ed.cuotas.reduce((s,x)=>s+num(x.valor),0); }
     function pintarEd(){
-      const lista = ed.etapa ? precio(r.p, +ed.etapa) : null, pac=num(ed.pactado), tot=total();
+      const lista = precio(r.p, 4), pac=num(ed.pactado), tot=total();
       B.innerHTML=
         '<section class="gzSec"><h3>Negocio</h3><p class="gzSub">'+(r.neg?'Registrado por '+esc(r.neg.registrado_por||"")+' el '+fecha(r.neg.creado)+(r.neg.notas?' · '+esc(r.neg.notas):''):'Sin registro de negocio')+'</p>'+
         '<div class="gzFm">'+
           '<label>Cliente<input id="eCli" value="'+esc(ed.cliente)+'"></label>'+
           '<label>Canal<select id="eCan"><option value="">Sin canal</option><option value="fajardo"'+(ed.canal==="fajardo"?" selected":"")+'>Juan Carlos Fajardo</option><option value="c21"'+(ed.canal==="c21"?" selected":"")+'>Century 21 DAB</option></select></label>'+
-          '<label>Etapa de la negociación<select id="eEt"><option value="">—</option>'+ETAPAS_HIST.filter(e=>e.n===3||e.n===4||+ed.etapa===e.n).map(e=>'<option value="'+e.n+'"'+(+ed.etapa===e.n?" selected":"")+'>'+e.l+' · '+esc(e.d)+(e.n!==4&&e.n!==3?' (pactado antes del 26/10)':'')+'</option>').join("")+'</select>'+
-            '<span class="ayuda">'+(lista?'Lista '+ETAPAS_HIST[ed.etapa-1].l+': '+cop(lista):'Escoge la etapa para ver el precio de lista')+'</span></label>'+
-          '<label>Precio pactado<input id="ePac" inputmode="numeric" value="'+fmtN(pac)+'" placeholder="$"><span class="ayuda">'+(lista&&pac?(pac===lista?'Igual a la lista':(pac>lista?'+':'−')+cop(Math.abs(pac-lista))+' frente a la lista'):'&nbsp;')+'</span></label>'+
+          '<label>Precio vigente del lote<input value="'+(lista?cop(lista):'—')+'" disabled><span class="ayuda">Con las áreas del cuadro final y el precio que se maneja hoy</span></label>'+
+          '<label>Precio pactado<input id="ePac" inputmode="numeric" value="'+fmtN(pac)+'" placeholder="$"><span class="ayuda">'+(lista&&pac?(pac===lista?'Igual al precio vigente':(pac>lista?'+':'−')+cop(Math.abs(pac-lista))+' frente al precio vigente'):'&nbsp;')+'</span></label>'+
           '<label>Mes de la firma<input id="eFir" type="month" value="'+esc(ed.firma)+'"></label>'+
         '</div></section>'+
         '<section class="gzSec"><h3>Forma de pago</h3><p class="gzSub">El cronograma de lo que el cliente se comprometió a pagar. Con él salen lo programado, la mora y las proyecciones.</p>'+
           '<div class="gzSeg" id="eTipo">'+Object.keys(TIPO).map(k=>'<button data-k="'+k+'" class="'+(ed.tipo===k?"on":"")+'">'+TIPO[k]+'</button>').join("")+'</div>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-            '<button class="gzBtn sec" id="eGen"'+(ed.etapa&&pac?'':' disabled')+'>Llenar con el plan de la etapa</button>'+
+            '<button class="gzBtn sec" id="eGen"'+(pac?'':' disabled')+'>Llenar con el plan estándar</button>'+
             (comp?'<button class="gzBtn sec" id="eComp">Traer la propuesta del comparador</button>':'')+
             '<button class="gzBtn sec" id="eAdd">+ Agregar un pago</button>'+
             '<button class="gzBtn sec" id="eAddN">+ Cuotas iguales</button></div>'+
@@ -618,7 +661,7 @@ const GERENCIA = window.GERENCIA = (()=>{
             ed.cuotas.map((q,i)=>'<tr><td><input type="month" data-i="'+i+'" data-f="mes" value="'+esc(q.mes)+'"></td><td><input data-i="'+i+'" data-f="concepto" value="'+esc(q.concepto)+'"></td>'+
               '<td><select data-i="'+i+'" data-f="medio">'+Object.keys(MEDIOS).map(k=>'<option value="'+k+'"'+(q.medio===k?" selected":"")+'>'+MEDIOS[k]+'</option>').join("")+'</select></td>'+
               '<td><input inputmode="numeric" data-i="'+i+'" data-f="valor" value="'+fmtN(num(q.valor))+'"></td><td><button class="del" data-del="'+i+'" aria-label="Quitar">×</button></td></tr>').join("")+
-            '</tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Sin cronograma. Llénalo con el plan de la etapa o agrega los pagos uno por uno.</div>')+
+            '</tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Sin cronograma. Llénalo con el plan estándar o agrega los pagos uno por uno.</div>')+
           '<div class="gzSum" style="margin-top:10px"><span>Programado: <b>'+cop(tot)+'</b> en '+ed.cuotas.length+' pagos</span>'+
             '<span>'+(pac?(Math.round(tot)===Math.round(pac)?'<span class="gzChip okc">Cuadra con el precio pactado</span>':'<span class="gzChip mora">'+(tot<pac?'Faltan ':'Sobran ')+cop(Math.abs(pac-tot))+'</span>'):'<span class="mut">Sin precio pactado</span>')+'</span></div>'+
           '<div class="gzFm" style="margin-top:12px"><label style="grid-column:1/-1">Notas<textarea id="eNot" rows="2">'+esc(ed.notas)+'</textarea></label></div>'+
@@ -637,31 +680,43 @@ const GERENCIA = window.GERENCIA = (()=>{
           '<label>Valor<input id="pVal" inputmode="numeric" placeholder="$"></label>'+
           '<label>Medio<select id="pMed">'+Object.keys(MEDIOS).map(k=>'<option value="'+k+'">'+MEDIOS[k]+'</option>').join("")+'</select></label>'+
           '<label>Concepto<input id="pCon" placeholder="Separación, cuota 3, saldo…"></label>'+
-          '<label>Soporte<input id="pRef" placeholder="Nº de recibo o de transferencia"></label></div>'+
+          '<label>Soporte<input id="pRef" placeholder="Nº de transferencia o consignación"></label>'+
+          (D.fase1?'<label>Constancia (foto o PDF)<input type="file" id="pArc" accept="image/*,application/pdf"></label>':'')+'</div>'+
         '<div class="gzErr" id="pErr"></div><button class="gzBtn" id="pOk">Registrar pago</button>'+
         (rs.length?'<div class="gzTb" style="margin-top:14px"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Medio</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+
           rs.map(x=>'<tr'+(x.anulado?' style="opacity:.55"':'')+'><td>'+fecha(x.fecha+"T12:00:00")+'</td><td>'+esc(x.concepto||"")+(x.referencia?'<div class="mut">Soporte '+esc(x.referencia)+'</div>':'')+
-            '<div class="mut">'+esc(x.registrado_por||"")+(x.anulado?' · <b>anulado</b>: '+esc(x.anulado_motivo):'')+'</div></td><td>'+esc(MEDIOS[x.medio]||x.medio)+'</td>'+
-            '<td class="n" style="'+(x.anulado?'text-decoration:line-through':'')+'">'+cop(x.valor)+'</td><td>'+(x.anulado?'':'<button class="gzBtn sec" style="margin:0;padding:5px 10px;font-size:12px" data-anu="'+x.id+'">Anular</button>')+'</td></tr>').join("")+
+            '<div class="mut">'+esc(x.registrado_por||"")+(x.anulado?' · <b>anulado</b>: '+esc(x.anulado_motivo):'')+(x.verificado?' · verificado por '+esc(x.verificado_por||"")+' el '+fecha(x.verificado_en):'')+(x.recibo_no?' · recibo Nº '+String(x.recibo_no).padStart(5,"0"):'')+'</div></td><td>'+esc(MEDIOS[x.medio]||x.medio)+'</td>'+
+            '<td class="n" style="'+(x.anulado?'text-decoration:line-through':'')+'">'+cop(x.valor)+'</td><td class="gzAcc">'+(x.anulado?'':accionesPago(x))+'</td></tr>').join("")+
           '<tr class="tot"><td colspan="3">Recibido'+(pac?' · '+Math.round(tot/pac*100)+' % del pactado':'')+'</td><td class="n">'+cop(tot)+'</td><td></td></tr></tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Aún no hay pagos registrados para este lote.</div>')+
         '</section>';
     }
+    function accionesPago(x){
+      const bt=(attr,txt)=>'<button class="gzBtn sec" style="margin:0 4px 4px 0;padding:5px 10px;font-size:12px" '+attr+'>'+txt+'</button>';
+      let h='';
+      if(D.fase1){
+        h += x.constancia ? bt('data-ver="'+x.id+'"','Constancia')
+                          : '<label class="gzBtn sec" style="margin:0 4px 4px 0;padding:5px 10px;font-size:12px;cursor:pointer">Adjuntar<input type="file" data-adj="'+x.id+'" accept="image/*,application/pdf" hidden></label>';
+        h += x.verificado ? '<span class="gzChip okc" style="margin:0 4px 4px 0">Verificado</span>' : bt('data-vrf="'+x.id+'"','Verificar');
+        h += bt('data-rec="'+x.id+'"', x.recibo_no ? 'Recibo Nº '+String(x.recibo_no).padStart(5,"0") : 'Recibo');
+      }
+      return h + bt('data-anu="'+x.id+'"','Anular');
+    }
     function leer(){
       const g=id=>B.querySelector(id);
-      ed.cliente=g("#eCli").value.trim(); ed.canal=g("#eCan").value; ed.etapa=g("#eEt").value?+g("#eEt").value:"";
+      ed.cliente=g("#eCli").value.trim(); ed.canal=g("#eCan").value;
       ed.pactado=num(g("#ePac").value)||""; ed.firma=g("#eFir").value||ed.firma; ed.notas=g("#eNot").value;
       B.querySelectorAll(".gzQ [data-f]").forEach(el=>{ const q=ed.cuotas[+el.dataset.i]; if(!q) return; q[el.dataset.f]= el.dataset.f==="valor" ? num(el.value) : el.value; });
     }
     function enganchesEd(){
       const g=id=>B.querySelector(id);
-      ["#eEt","#ePac"].forEach(id=>g(id).addEventListener("change",()=>{ leer(); pintarEd(); }));
+      ["#ePac"].forEach(id=>g(id).addEventListener("change",()=>{ leer(); pintarEd(); }));
       g("#ePac").addEventListener("input",ev=>{ const p=ev.target.selectionStart, a=ev.target.value.length; ev.target.value=fmtN(num(ev.target.value)); });
       B.querySelectorAll('.gzQ input[data-f="valor"], #pVal, #eNv').forEach(i=>i.addEventListener("input",ev=>{ ev.target.value=fmtN(num(ev.target.value)); }));
       B.querySelectorAll('.gzQ [data-f]').forEach(i=>i.addEventListener("change",()=>{ leer(); pintarEd(); }));
       g("#eTipo").onclick=ev=>{ const b=ev.target.closest("button"); if(!b) return; leer(); ed.tipo=b.dataset.k; pintarEd(); };
-      g("#eGen").onclick=()=>{ leer(); if(!ed.etapa||!ed.pactado) return;
-        if(ed.cuotas.length && !confirmar("Esto reemplaza los "+ed.cuotas.length+" pagos del cronograma por el plan de la etapa. ¿Sigues?")) return;
-        ed.cuotas=planEtapa(num(ed.pactado), +ed.etapa, ed.firma); ed.tipo="etapa"; pintarEd(); };
+      g("#eGen").onclick=()=>{ leer(); if(!ed.pactado) return;
+        if(ed.cuotas.length && !confirmar("Esto reemplaza los "+ed.cuotas.length+" pagos del cronograma por el plan estándar. ¿Sigues?")) return;
+        ed.cuotas=planEtapa(num(ed.pactado), 4, ed.firma); ed.tipo="etapa"; pintarEd(); };
       const gc=g("#eComp"); if(gc) gc.onclick=()=>{ leer(); if(ed.cuotas.length && !confirmar("Esto reemplaza el cronograma por la propuesta guardada en el comparador. ¿Sigues?")) return;
         ed.cuotas=comp.cuotas.map(x=>Object.assign({},x)); ed.tipo="personalizado";
         if(!ed.etapa && comp.etapa) ed.etapa=comp.etapa; if(!ed.pactado && comp.precio) ed.pactado=comp.precio; if(!ed.cliente && comp.cliente) ed.cliente=comp.cliente;
@@ -681,7 +736,7 @@ const GERENCIA = window.GERENCIA = (()=>{
         bt.disabled=true; bt.textContent="Guardando…"; err.textContent="";
         try{
           await escribir("laureles_planes?on_conflict=lote","POST",[{lote:n, cliente:ed.cliente||null, canal:ed.canal||null, etapa:ed.etapa||null,
-            precio_lista: ed.etapa ? precio(r.p,+ed.etapa) : null, precio_pactado: ed.pactado||null, tipo: q.length ? (ed.tipo==="por_definir"?"personalizado":ed.tipo) : "por_definir",
+            precio_lista: precio(r.p,4)||null, precio_pactado: ed.pactado||null, tipo: q.length ? (ed.tipo==="por_definir"?"personalizado":ed.tipo) : "por_definir",
             firma: ed.firma ? ed.firma+"-01" : null, cuotas:q, notas:ed.notas||null}], {"Prefer":"resolution=merge-duplicates,return=representation"});
           avisar("Forma de pago del lote "+n+" guardada.", 3500);
           v.remove(); await cargar();
@@ -694,11 +749,26 @@ const GERENCIA = window.GERENCIA = (()=>{
         if(f>new Date().toISOString().slice(0,10)){ err.textContent="La fecha es futura: registra el pago cuando entre."; return; }
         bt.disabled=true; bt.textContent="Registrando…"; err.textContent="";
         try{
-          await escribir("laureles_recaudos","POST",[{lote:n, fecha:f, valor:val, medio:g("#pMed").value, concepto:g("#pCon").value.trim()||null, referencia:g("#pRef").value.trim()||null}]);
+          const arc=g("#pArc") && g("#pArc").files[0];
+          const fila={lote:n, fecha:f, valor:val, medio:g("#pMed").value, concepto:g("#pCon").value.trim()||null, referencia:g("#pRef").value.trim()||null};
+          if(arc){ bt.textContent="Subiendo la constancia…"; fila.constancia=await subirArchivo(arc, "pagos/lote-"+n); }
+          await escribir("laureles_recaudos","POST",[fila]);
           avisar("Pago de "+cop(val)+" registrado en el lote "+n+".", 3500);
           await recargarYVolver(n);
         }catch(e){ err.textContent=e.message; bt.disabled=false; bt.textContent="Registrar pago"; }
       };
+      const rid=id=>D.recaudos.find(z=>String(z.id)===String(id));
+      B.querySelectorAll("[data-ver]").forEach(b=>b.onclick=()=>{ const x=rid(b.dataset.ver); if(x&&x.constancia) abrirArchivo(x.constancia); });
+      B.querySelectorAll("[data-adj]").forEach(i=>i.onchange=async()=>{ const x=rid(i.dataset.adj), file=i.files[0]; if(!x||!file) return;
+        try{ avisar("Subiendo la constancia…",2500); const ruta=await subirArchivo(file, "pagos/lote-"+n);
+          await escribir("laureles_recaudos?id=eq."+x.id,"PATCH",{constancia:ruta}); avisar("Constancia adjuntada al pago.",3000); await recargarYVolver(n); }
+        catch(e){ avisar(e.message,6000); } });
+      B.querySelectorAll("[data-vrf]").forEach(b=>b.onclick=async()=>{ const x=rid(b.dataset.vrf); if(!x) return;
+        if(!x.constancia && !confirmar("Este pago no tiene constancia adjunta. ¿Lo verificas igual, contra el extracto del banco?")) return;
+        b.disabled=true; try{ await escribir("rpc/laureles_verificar_recaudo","POST",{p_id:x.id}); avisar("Pago verificado.",3000); await recargarYVolver(n); }
+        catch(e){ b.disabled=false; avisar(e.message,6000); } });
+      B.querySelectorAll("[data-rec]").forEach(b=>b.onclick=async()=>{ const x=rid(b.dataset.rec); if(!x) return;
+        const hecho=await imprimirRecibo(x); if(hecho && !x.recibo_no){ x.recibo_no=hecho.recibo_no; b.textContent="Recibo Nº "+String(hecho.recibo_no).padStart(5,"0"); } });
       B.querySelectorAll("[data-anu]").forEach(b=>b.onclick=()=>{
         const td=b.parentElement; td.innerHTML='<input placeholder="Motivo" style="font:inherit;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:130px"> <button class="gzBtn" style="margin:4px 0 0;padding:5px 10px;font-size:12px">Anular</button>';
         const inp=td.querySelector("input"), ok=td.querySelector("button"); inp.focus();
@@ -718,9 +788,9 @@ const GERENCIA = window.GERENCIA = (()=>{
   function csv(){
     if(!M){ avisar("Carga el tablero primero.", 3000); return; }
     const sep=";", q=s=>'"'+String(s==null?"":s).replace(/"/g,'""')+'"';
-    const filas=[["Lote","Estado","Canal","Cliente","Asesor","Fecha negocio","Forma de pago","Etapa","Precio pactado","Recaudado","Saldo","Mora","Próximo pago mes","Próximo pago valor"]];
+    const filas=[["Lote","Estado","Canal","Cliente","Asesor","Fecha negocio","Forma de pago","Precio pactado","Recaudado","Saldo","Mora","Próximo pago mes","Próximo pago valor"]];
     M.filas.forEach(r=>filas.push([r.n, estadoTxt(r.e), canalTxt(r.canal), r.cliente, r.agente, r.desde?r.desde.slice(0,10):"",
-      !r.plan?SIN:(r.q.length?(r.plan.tipo==="etapa"?"Plan E"+r.etapa:"Personalizado"):"Por definir"), r.etapa||"", r.pactado||SIN, r.recTot, r.saldo==null?SIN:r.saldo, r.mora,
+      !r.plan?SIN:(r.q.length?(r.plan.tipo==="etapa"?"Plan estándar":"Personalizado"):"Por definir"), r.pactado||SIN, r.recTot, r.saldo==null?SIN:r.saldo, r.mora,
       r.prox?r.prox.mes:"", r.prox?Math.round(r.prox.valor):""]));
     const txt="﻿"+filas.map(f=>f.map(q).join(sep)).join("\r\n");
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"}));
@@ -744,16 +814,12 @@ const GERENCIA = window.GERENCIA = (()=>{
       '<div class="cab">'+logo+'<div class="d"><b>Century 21 DAB · Gerencia técnica</b><br>Corte: '+D.cuando.toLocaleString("es-CO",{dateStyle:"long",timeStyle:"short"})+'</div></div>'+
       '<h1>Informe gerencial · Laureles Campestre</h1><div class="gzSub">Inventario, cartera y recaudo de la parcelación</div>'+
       '<h2>Inventario</h2><div class="ks">'+k("Disponibles",T.disp,"de 86 lotes")+k("Separados",T.sep,"Fajardo "+T.canal.fajardo.sep+" · C21 "+T.canal.c21.sep)+k("Vendidos",T.ven,"Fajardo "+T.canal.fajardo.ven+" · C21 "+T.canal.c21.ven)+k("Comprometido",Math.round((T.sep+T.ven)/86*100)+" %",(T.sep+T.ven)+" lotes")+'</div>'+
-      '<h2>Cupo de la etapa 1 (30 % del área vendible)</h2><div class="ks">'+k("Cupo E1",m2f(T.e1.cupo),"de "+m2f(T.e1.total))+k("Usado",Math.round(T.e1.usado/T.e1.cupo*100)+" %",m2f(T.e1.usado)+" · "+(T.e1.nVen+T.e1.nSep)+" lotes")+k("Queda",m2f(T.e1.libre),"≈ "+(T.e1.libre/T.e1.prom).toLocaleString("es-CO",{maximumFractionDigits:1})+" lotes promedio")+k("Sin etapa",T.e1.nSin,m2f(T.e1.sinEt))+'</div>'+'<h2>Lotes por etapa</h2><table><thead><tr><th>Lista</th><th class="n">Negociados</th><th class="n">Vendidos</th><th class="n">Separados</th><th class="n">Inventario disponible</th></tr></thead><tbody>'+
-        (()=>{ const por={}; let sin=0; M.filas.forEach(r=>{ if(!r.etapa){ sin++; return; } const o=por[r.etapa]=por[r.etapa]||{n:0,v:0,s:0}; o.n++; if(r.e==="vendido") o.v++; else o.s++; });
-          return T.inv.map(x=>{ const o=por[x.et.n]||{n:0,v:0,s:0}; return '<tr><td>'+x.et.l+' · '+esc(x.et.d)+'</td><td class="n">'+o.n+'</td><td class="n">'+o.v+'</td><td class="n">'+o.s+'</td><td class="n">'+cop(x.v)+'</td></tr>'; }).join("")+
-            (sin?'<tr><td class="nd">Sin etapa registrada</td><td class="n">'+sin+'</td><td></td><td></td><td></td></tr>':''); })()+
-      '</tbody></table>'+'<h2>Recaudo</h2>'+(T.conPlan<T.neg?'<div class="av">Forma de pago registrada en '+T.conPlan+' de '+T.neg+' negocios: las proyecciones sólo suman esos. Los demás figuran como '+SIN+'.</div>':'')+
+      '<h2>Recaudo</h2>'+(T.conPlan<T.neg?'<div class="av">Forma de pago registrada en '+T.conPlan+' de '+T.neg+' negocios: las proyecciones sólo suman esos. Los demás figuran como '+SIN+'.</div>':'')+
       '<div class="ks">'+k("Recaudado a hoy",mm(T.recaudado))+k("Por recaudar a dic-"+String(a).slice(2),mm(T.pend1))+k("Por recaudar en "+(a+1),mm(T.pend2))+k("En mora",mm(T.mora))+'</div>'+
       '<table style="margin-top:8px"><thead><tr><th>Año</th><th class="n">Programado</th><th class="n">Recibido</th><th class="n">Por recaudar</th></tr></thead><tbody>'+
         Object.keys(anios).sort().map(y=>'<tr><td>'+y+'</td><td class="n">'+cop(anios[y].prog)+'</td><td class="n">'+cop(anios[y].real)+'</td><td class="n">'+cop(+y===a?T.pend1:+y===a+1?T.pend2:+y===a+2?T.pend3:0)+'</td></tr>').join("")+'</tbody></table>'+
       '<h2>Cartera por lote</h2><table><thead><tr><th>Lote</th><th>Estado</th><th>Canal</th><th>Cliente</th><th>Forma de pago</th><th class="n">Pactado</th><th class="n">Recaudado</th><th class="n">Saldo</th><th>Próximo pago</th></tr></thead><tbody>'+
-        M.filas.map(r=>'<tr><td><b>'+r.n+'</b></td><td>'+estadoTxt(r.e)+'</td><td>'+esc(canalTxt(r.canal))+'</td><td>'+esc(r.cliente)+'</td><td>'+(!r.plan?'<span class="nd">'+SIN+'</span>':(r.q.length?(r.plan.tipo==="etapa"?"Plan E"+r.etapa:"Personalizado"):"Por definir"))+'</td>'+
+        M.filas.map(r=>'<tr><td><b>'+r.n+'</b></td><td>'+estadoTxt(r.e)+'</td><td>'+esc(canalTxt(r.canal))+'</td><td>'+esc(r.cliente)+'</td><td>'+(!r.plan?'<span class="nd">'+SIN+'</span>':(r.q.length?(r.plan.tipo==="etapa"?"Plan estándar":"Personalizado"):"Por definir"))+'</td>'+
           '<td class="n">'+(r.pactado?cop(r.pactado):'<span class="nd">'+SIN+'</span>')+'</td><td class="n">'+cop(r.recTot)+'</td><td class="n">'+(r.saldo!=null?cop(r.saldo):'—')+'</td>'+
           '<td>'+(r.mora>0?'<span class="mora">Mora '+cop(r.mora)+'</span>':(r.prox?mesTxt(r.prox.mes)+' · '+cop(r.prox.valor):(r.q.length?'Pagado':'—')))+'</td></tr>').join("")+
         '<tr class="t"><td colspan="5">'+M.filas.length+' negocios</td><td class="n">'+cop(T.pactado)+'</td><td class="n">'+cop(T.recaudado)+'</td><td></td><td></td></tr></tbody></table>'+
