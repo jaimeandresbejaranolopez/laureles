@@ -1,5 +1,5 @@
 /* =============================================================================
-   TABLERO GERENCIAL — sólo gerencia (rol 'gerencia' o quien puede liberar).
+   TABLERO GERENCIAL — gerencia y propietarios; cada cambio queda firmado con quién lo hizo.
    -----------------------------------------------------------------------------
    Reúne en una sola pantalla lo que hace falta para verificar el día a día:
    · inventario: disponibles, separados y vendidos, por canal (Fajardo / C21);
@@ -44,6 +44,23 @@ const GERENCIA = window.GERENCIA = (()=>{
   const fechaHora = d => d ? new Date(d).toLocaleString("es-CO",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "—";
   const dias = d => Math.floor((Date.now()-new Date(d).getTime())/86400000);
   const base = () => (CFG.supabaseUrl||"").replace(/\/$/,"");
+  const fhA = d => d ? new Date(d).toLocaleString("es-CO",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
+  /* la marca de cada movimiento: quién puso o quitó la venta */
+  function marcaMov(x){
+    const quien = esc(x.registrado_por||x.correo||"sin nombre");
+    if(x.estado==="disponible") return 'Quitó la venta: <b>'+quien+'</b>';
+    return (x.cliente?esc(x.cliente)+' · ':'')+'Puso: <b>'+quien+'</b>';
+  }
+  function historialLote(n){
+    const mv=(D.negocios||[]).filter(x=>x.lote===n).map(x=>({c:x.creado, h:(x.estado_anterior?esc(estadoTxt(normEstado(x.estado_anterior)))+' → ':'')+'<b>'+esc(estadoTxt(normEstado(x.estado)))+'</b>'+(x.canal&&CANAL[x.canal]?' · '+esc(CANAL[x.canal].corto):''), m:marcaMov(x)}));
+    const pl=(D.hist||[]).filter(x=>x.lote===n).map(x=>({c:x.cuando, h:'Forma de pago modificada', m:'Modificó: <b>'+esc(x.quien||"sin nombre")+'</b>'}));
+    const pg=(D.recaudos||[]).filter(x=>x.lote===n).flatMap(x=>{ const a=[{c:x.creado, h:'Pago registrado '+cop(x.valor), m:'Puso: <b>'+esc(x.registrado_por||"sin nombre")+'</b>'}];
+      if(x.anulado) a.push({c:x.anulado_en||x.creado, h:'Pago anulado '+cop(x.valor)+(x.anulado_motivo?' · '+esc(x.anulado_motivo):''), m:'Quitó: <b>'+esc(x.anulado_por||"sin nombre")+'</b>'});
+      if(x.verificado) a.push({c:x.verificado_en, h:'Pago verificado '+cop(x.valor), m:'Verificó: <b>'+esc(x.verificado_por||"")+'</b>'}); return a; });
+    const t=mv.concat(pl,pg).filter(x=>x.c).sort((a,b)=>String(b.c).localeCompare(String(a.c)));
+    return '<section class="gzSec"><h3>Historial del lote</h3><p class="gzSub">Todo lo que se puso o se quitó en este lote, con quién lo hizo. No se puede borrar.</p>'+
+      (t.length?'<div class="gzLst">'+t.map(x=>'<div><span class="cu">'+fhA(x.c)+'</span><span class="tx">'+x.h+'<br><span class="mut">'+x.m+'</span></span></div>').join("")+'</div>':'<div class="gzMsg" style="padding:14px 0">Sin movimientos registrados.</div>')+'</section>';
+  }
   const estadoTxt = e => e==="vendido" ? "Vendido" : e==="separado" ? "Separado" : "Disponible";
   const canalTxt = c => (CANAL[c] && CANAL[c].corto) || "Sin canal";
   const PENDIENTE = /^(por confirmar|por averiguar|en espera|)$/i;
@@ -557,14 +574,14 @@ const GERENCIA = window.GERENCIA = (()=>{
         :'<div class="gzMsg" style="padding:14px 0">Sin alertas.</div>')+'</section>';
     h+='<div class="gzK">'+kpi("Registros web hoy", regHoy, "Personas que dejaron sus datos en la página")+kpi("Últimos 7 días", reg(7), "Registros web")+kpi("Últimos 30 días", reg(30), "Registros web")+
       kpi("Visitas próximas", vis.length, "Agendadas desde hoy")+'</div>';
-    h+='<div class="gzG2"><section class="gzSec"><h3>Movimientos de lotes · 30 días</h3><p class="gzSub">Cada separación, venta o liberación, con quién la registró.</p>'+
+    h+='<div class="gzG2"><section class="gzSec"><h3>Movimientos de lotes · 30 días</h3><p class="gzSub">Cada venta puesta o quitada, con quién lo hizo y cuándo.</p>'+
       (mov.length?'<div class="gzLst">'+mov.map(x=>'<div class="clic" data-lote="'+x.lote+'" style="cursor:pointer"><span class="cu">'+fechaHora(x.creado)+'</span><span class="tx"><b>Lote '+x.lote+'</b> · '+
         (x.estado_anterior?esc(estadoTxt(normEstado(x.estado_anterior)))+' → ':'')+'<b>'+esc(estadoTxt(x.estado))+'</b>'+(x.canal&&CANAL[x.canal]?' · '+esc(CANAL[x.canal].corto):'')+
-        (x.cliente?'<br><span class="mut">'+esc(x.cliente)+(x.registrado_por?' · registró '+esc(x.registrado_por):'')+'</span>':'')+'</span></div>').join("")+'</div>'
+        '<br><span class="mut">'+marcaMov(x)+'</span></span></div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">Sin movimientos en 30 días.</div>')+'</section>'+
       '<section class="gzSec"><h3>Pagos registrados</h3><p class="gzSub">Los últimos pagos recibidos. Un pago anulado queda tachado con su motivo.</p>'+
       (rec.length?'<div class="gzLst">'+rec.map(x=>'<div class="clic" data-lote="'+x.lote+'" style="cursor:pointer'+(x.anulado?';opacity:.55;text-decoration:line-through':'')+'"><span class="cu">'+fecha(x.fecha+"T12:00:00")+'</span><span class="tx"><b>Lote '+x.lote+'</b> · '+esc(MEDIOS[x.medio]||x.medio)+(x.concepto?' · '+esc(x.concepto):'')+
-        '<br><span class="mut">'+(x.registrado_por?'Registró '+esc(x.registrado_por):'')+(x.anulado?' · anulado: '+esc(x.anulado_motivo):'')+'</span></span><span class="va">'+cop(x.valor)+'</span></div>').join("")+'</div>'
+        '<br><span class="mut">'+(x.registrado_por?'Registró '+esc(x.registrado_por):'')+(x.anulado?' · anulado'+(x.anulado_por?' por '+esc(x.anulado_por):'')+': '+esc(x.anulado_motivo):'')+'</span></span><span class="va">'+cop(x.valor)+'</span></div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">Aún no hay pagos registrados. Ábrelos desde Cartera y pagos.</div>')+'</section></div>';
     h+='<div class="gzG2"><section class="gzSec"><h3>Visitas agendadas</h3>'+
       (vis.length?'<div class="gzLst">'+vis.map(v=>'<div><span class="cu">'+fecha(v.fecha+"T12:00:00")+'</span><span class="tx">'+esc(v.nombre||"")+(v.lote?' · lote '+v.lote:'')+'<br><span class="mut">'+esc(v.hora||v.franja||"")+' · '+esc(v.estado||"")+'</span></span></div>').join("")+'</div>'
@@ -669,7 +686,7 @@ const GERENCIA = window.GERENCIA = (()=>{
           '<button class="gzBtn" id="eGuardar">Guardar forma de pago</button>'+
           (pl.actualizado?'<span class="mut" style="margin-left:10px;font-size:12px">Última actualización: '+fechaHora(pl.actualizado)+(pl.actualizado_por?' · '+esc(pl.actualizado_por):'')+'</span>':'')+
         '</section>'+
-        seccionPagos();
+        seccionPagos()+historialLote(n);
       enganchesEd();
     }
     function seccionPagos(){
@@ -685,7 +702,7 @@ const GERENCIA = window.GERENCIA = (()=>{
         '<div class="gzErr" id="pErr"></div><button class="gzBtn" id="pOk">Registrar pago</button>'+
         (rs.length?'<div class="gzTb" style="margin-top:14px"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Medio</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+
           rs.map(x=>'<tr'+(x.anulado?' style="opacity:.55"':'')+'><td>'+fecha(x.fecha+"T12:00:00")+'</td><td>'+esc(x.concepto||"")+(x.referencia?'<div class="mut">Soporte '+esc(x.referencia)+'</div>':'')+
-            '<div class="mut">'+esc(x.registrado_por||"")+(x.anulado?' · <b>anulado</b>: '+esc(x.anulado_motivo):'')+(x.verificado?' · verificado por '+esc(x.verificado_por||"")+' el '+fecha(x.verificado_en):'')+(x.recibo_no?' · recibo Nº '+String(x.recibo_no).padStart(5,"0"):'')+'</div></td><td>'+esc(MEDIOS[x.medio]||x.medio)+'</td>'+
+            '<div class="mut">'+esc(x.registrado_por||"")+(x.anulado?' · <b>anulado</b>'+(x.anulado_por?' por '+esc(x.anulado_por)+(x.anulado_en?' el '+fecha(x.anulado_en):''):'')+': '+esc(x.anulado_motivo):'')+(x.verificado?' · verificado por '+esc(x.verificado_por||"")+' el '+fecha(x.verificado_en):'')+(x.recibo_no?' · recibo Nº '+String(x.recibo_no).padStart(5,"0"):'')+'</div></td><td>'+esc(MEDIOS[x.medio]||x.medio)+'</td>'+
             '<td class="n" style="'+(x.anulado?'text-decoration:line-through':'')+'">'+cop(x.valor)+'</td><td class="gzAcc">'+(x.anulado?'':accionesPago(x))+'</td></tr>').join("")+
           '<tr class="tot"><td colspan="3">Recibido'+(pac?' · '+Math.round(tot/pac*100)+' % del pactado':'')+'</td><td class="n">'+cop(tot)+'</td><td></td></tr></tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Aún no hay pagos registrados para este lote.</div>')+
         '</section>';
