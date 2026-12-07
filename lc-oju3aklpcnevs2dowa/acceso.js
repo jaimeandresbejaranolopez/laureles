@@ -273,7 +273,7 @@ const ACCESO = (()=>{
       '<input type="text" id="nMail" autocomplete="username" inputmode="email" value="'+esc(correo0||"")+'">'+
       '<label>'+tt("Cédula o nombre completo de la invitación","ID number or full name from the invitation","N° d'identité ou nom complet de l'invitation")+'</label>'+
       '<input type="text" id="nCed" autocomplete="off" placeholder="'+tt("Tu cédula, o tu nombre y apellido","Your ID number, or your first and last name","Votre n° d’identité, ou vos nom et prénom")+'">'+
-      '<label>'+tt("Contraseña nueva (mínimo 8 caracteres)","New password (8+ characters)","Nouveau mot de passe (8 caractères min.)")+'</label>'+
+      '<label>'+tt("Contraseña nueva (mínimo 6 caracteres)","New password (6+ characters)","Nouveau mot de passe (6 caractères min.)")+'</label>'+
       '<input type="password" id="nC1" autocomplete="new-password">'+
       '<label>'+tt("Repítela","Repeat it","Répétez-le")+'</label>'+
       '<input type="password" id="nC2" autocomplete="new-password">'+
@@ -286,7 +286,7 @@ const ACCESO = (()=>{
       const m=document.getElementById("nMail").value.trim(), idv=document.getElementById("nCed").value.trim(), porNombre=/[A-Za-zÀ-ÿ]/.test(idv), ced=idv.replace(/\D/g,""),
             c1=document.getElementById("nC1").value, c2=document.getElementById("nC2").value;
       if(!m || (porNombre ? idv.length<5 : ced.length<5)){ err.textContent=tt("Escribe el correo y la cédula o el nombre de la invitación.","Enter your email and your ID number or invitation name.","Saisissez courriel et identité ou nom de l'invitation."); return; }
-      if(c1.length<8){ err.textContent=tt("La contraseña debe tener mínimo 8 caracteres.","Password must be 8+ characters.","8 caractères minimum."); return; }
+      if(c1.length<6){ err.textContent=tt("La contraseña debe tener mínimo 6 caracteres.","Password must be 6+ characters.","6 caractères minimum."); return; }
       if(c1!==c2){ err.textContent=tt("Las dos contraseñas no coinciden.","Passwords do not match.","Les mots de passe ne correspondent pas."); return; }
       const bt=document.getElementById("nIr"); bt.disabled=true; bt.textContent=tt("Creando…","Creating…","Création…"); err.textContent="";
       try{
