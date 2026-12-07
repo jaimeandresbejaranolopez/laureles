@@ -266,13 +266,13 @@ const ACCESO = (()=>{
      laureles-alta verifica y crea la cuenta; luego se entra de una vez. */
   function formAlta(alTerminar, correo0){
     hojaBase(tt("Crear mi contraseña","Create my password","Créer mon mot de passe"),
-      '<p>'+tt("Para asesores y propietarios que gerencia ya autorizó. Escribe tu correo, tu cédula y la contraseña que quieras usar.",
-               "For agents and owners already authorised by management. Enter your email, your ID number and the password you want.",
-               "Pour les agents et propriétaires déjà autorisés. Saisissez votre courriel, votre numéro d'identité et le mot de passe choisi.")+'</p>'+
+      '<p>'+tt("Para asesores y propietarios ya autorizados. Escribe tu correo, tu cédula o el nombre completo con el que te invitaron, y la contraseña que quieras usar.",
+               "For authorised agents and owners. Enter your email, your ID number or the full name you were invited with, and the password you want.",
+               "Pour les agents et propriétaires autorisés. Saisissez votre courriel, votre n° d'identité ou le nom complet de l'invitation, et le mot de passe choisi.")+'</p>'+
       '<label>'+tt("Correo","Email","Courriel")+'</label>'+
       '<input type="text" id="nMail" autocomplete="username" inputmode="email" value="'+esc(correo0||"")+'">'+
-      '<label>'+tt("Cédula (sólo números)","ID number (digits only)","N° d'identité (chiffres)")+'</label>'+
-      '<input type="text" id="nCed" inputmode="numeric" autocomplete="off">'+
+      '<label>'+tt("Cédula o nombre completo de la invitación","ID number or full name from the invitation","N° d'identité ou nom complet de l'invitation")+'</label>'+
+      '<input type="text" id="nCed" autocomplete="off" placeholder="'+tt("Tu cédula, o tu nombre y apellido","Your ID number, or your first and last name","Votre n° d’identité, ou vos nom et prénom")+'">'+
       '<label>'+tt("Contraseña nueva (mínimo 8 caracteres)","New password (8+ characters)","Nouveau mot de passe (8 caractères min.)")+'</label>'+
       '<input type="password" id="nC1" autocomplete="new-password">'+
       '<label>'+tt("Repítela","Repeat it","Répétez-le")+'</label>'+
@@ -283,16 +283,23 @@ const ACCESO = (()=>{
     document.getElementById("nAtras").onclick = ()=> formAdmin(alTerminar);
     const err=document.getElementById("nErr");
     const ir = async ()=>{
-      const m=document.getElementById("nMail").value.trim(), ced=document.getElementById("nCed").value.replace(/\D/g,""),
+      const m=document.getElementById("nMail").value.trim(), idv=document.getElementById("nCed").value.trim(), porNombre=/[A-Za-zÀ-ÿ]/.test(idv), ced=idv.replace(/\D/g,""),
             c1=document.getElementById("nC1").value, c2=document.getElementById("nC2").value;
-      if(!m || ced.length<5){ err.textContent=tt("Escribe el correo y la cédula.","Enter your email and ID number.","Saisissez courriel et identité."); return; }
+      if(!m || (porNombre ? idv.length<5 : ced.length<5)){ err.textContent=tt("Escribe el correo y la cédula o el nombre de la invitación.","Enter your email and your ID number or invitation name.","Saisissez courriel et identité ou nom de l'invitation."); return; }
       if(c1.length<8){ err.textContent=tt("La contraseña debe tener mínimo 8 caracteres.","Password must be 8+ characters.","8 caractères minimum."); return; }
       if(c1!==c2){ err.textContent=tt("Las dos contraseñas no coinciden.","Passwords do not match.","Les mots de passe ne correspondent pas."); return; }
       const bt=document.getElementById("nIr"); bt.disabled=true; bt.textContent=tt("Creando…","Creating…","Création…"); err.textContent="";
       try{
+        let doc=ced;
+        if(porNombre){   /* invitación por nombre: la base la cambia por un código de un solo uso */
+          const r0=await fetch(base()+"/rest/v1/rpc/laureles_reclamar_invitacion",{method:"POST",headers:cab(),body:JSON.stringify({p_nombre:idv, p_correo:m})});
+          const j0=await r0.json().catch(()=>null);
+          if(!r0.ok) throw new Error((j0&&(j0.message||j0.msg))||("Error "+r0.status));
+          doc=String(j0||"");
+        }
         const r=await fetch(base()+"/functions/v1/laureles-alta",{method:"POST",
           headers:{"apikey":CFG.supabaseKey,"Content-Type":"application/json"},
-          body:JSON.stringify({correo:m, cedula:ced, clave:c1})});
+          body:JSON.stringify({correo:m, cedula:doc, clave:c1})});
         const j=await r.json().catch(()=>({}));
         if(!r.ok) throw new Error(j.error||("Error "+r.status));
         await ROL.entrar(m,c1); cerrar(); if(alTerminar) alTerminar();
