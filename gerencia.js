@@ -196,7 +196,8 @@ const GERENCIA = window.GERENCIA = (()=>{
   /* ------------------------------ modelo ------------------------------ */
   function cuotasDe(plan){
     const q = (plan && Array.isArray(plan.cuotas) ? plan.cuotas : [])
-      .map(x=>({mes:String(x.mes||""), valor:num(x.valor), medio:MEDIOS[x.medio]?x.medio:"dinero", concepto:String(x.concepto||"")}))
+      .map(x=>{ const o={mes:String(x.mes||""), valor:num(x.valor), medio:MEDIOS[x.medio]?x.medio:"dinero", concepto:String(x.concepto||"")};
+        const d=num(x.dia); if(d>=1 && d<=31) o.dia=d; if(["inicial","mensual","final"].includes(x.grupo)) o.grupo=x.grupo; return o; })
       .filter(x=>/^\d{4}-\d{2}$/.test(x.mes) && x.valor>0);
     return q.sort((a,b)=>a.mes<b.mes?-1:a.mes>b.mes?1:0);
   }
@@ -396,6 +397,20 @@ const GERENCIA = window.GERENCIA = (()=>{
 .gzMd{position:fixed;inset:0;z-index:78;background:rgba(20,26,18,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .gzMdC{width:min(620px,100%);max-height:100%;background:var(--paper);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 70px rgba(0,0,0,.35)}
 .gzMdB{padding:16px 18px 20px;overflow:auto}
+/* armador de la forma de pago */
+.gzArm{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.gzArmB{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.gzArmB .hd,.gzArmR .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}
+.gzArmB h4,.gzArmR h4{margin:0;font-family:var(--serif);font-size:16px;color:var(--forest)}
+.gzArmB .tt{font-weight:700;font-variant-numeric:tabular-nums}
+.gzArmB .ayuda{color:var(--muted);font-size:12px;margin:0 0 8px}
+.gzArmT{min-width:600px}
+.gzArmR{border:1.5px solid var(--forest);border-radius:12px;padding:12px 14px;background:var(--surface-2)}
+.gzArmS{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.gzArmS td{padding:5px 4px;border-bottom:1px solid var(--line-soft,#ECEAE1)}
+.gzArmS td.n{text-align:right;font-weight:600}
+.gzArmS tr.tot td{border-top:1.5px solid var(--forest);border-bottom:0;font-weight:700}
+.gzFrase{margin:10px 0 0;font-size:13px;line-height:1.5;background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
 /* mapa del estado de ventas */
 .gzMapa{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:18px;align-items:start}
 .gzMapaSvg{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px}
@@ -965,6 +980,66 @@ const GERENCIA = window.GERENCIA = (()=>{
       for(let i=0;i<k && v>0;i++) out.push({mes:sumaMes(q.desde||CUO_INI,i), concepto:"Cuota "+(i+1)+" de "+k, medio:MEDIOS[q.t]?q.t:"dinero", valor:v}); });
     return {cuotas:out, etapa:st.etapa, firma:st.firma, cliente:st.cliente, precio:num(st.precioCliente)};
   }
+  /* ---------- armador de la forma de pago personalizada ----------
+     Tres bloques: pagos puntuales (separación, inicial, abonos), cuotas mensuales
+     iguales y un pago final. Se guardan como el mismo cronograma de siempre
+     (mes, concepto, medio, valor) con el día y el grupo, así la mora y las
+     proyecciones siguen funcionando igual. */
+  const MESES_L=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  const mesNombre = m => { if(!/^\d{4}-\d{2}$/.test(m||"")) return "—"; const [a,b]=m.split("-"); return MESES_L[+b-1]+" de "+a; };
+  const conDia = (m,d) => (d?d+" de ":"")+mesNombre(m);
+  const cuando = (m,d) => (d?"el ":"en ")+conDia(m,d);
+  function armVacio(firma){ return {ini:[], men:{n:0, valor:0, desde:sumaMes(firma||mesHoy(),1), dia:"", medio:"dinero"}, fin:{mes:"", dia:"", valor:0, medio:"dinero"}}; }
+  function armDesde(cs, firma){
+    const q=cs.filter(x=>num(x.valor)>0 && /^\d{4}-\d{2}$/.test(x.mes||"")).map(x=>Object.assign({},x)).sort((a,b)=>a.mes<b.mes?-1:a.mes>b.mes?1:0);
+    const a=armVacio(firma), aIni=x=>({mes:x.mes, dia:x.dia||"", concepto:x.concepto||"", medio:x.medio||"dinero", valor:num(x.valor)});
+    if(!q.length) return a;
+    if(q.some(x=>x.grupo)){
+      const ms=q.filter(x=>x.grupo==="mensual"), f=q.filter(x=>x.grupo==="final");
+      if(ms.length) a.men={n:ms.length, valor:num(ms[0].valor), desde:ms[0].mes, dia:ms[0].dia||"", medio:ms[0].medio||"dinero"};
+      if(f.length){ const x=f[f.length-1]; a.fin={mes:x.mes, dia:x.dia||"", valor:num(x.valor), medio:x.medio||"dinero"}; }
+      a.ini=q.filter(x=>x.grupo!=="mensual" && x.grupo!=="final").map(aIni);
+      return a;
+    }
+    /* cronogramas viejos: la racha más larga de meses seguidos con el mismo valor son las cuotas mensuales */
+    let best={i:0,len:0};
+    for(let i=0;i<q.length;i++){ let j=i; while(j+1<q.length && num(q[j+1].valor)===num(q[i].valor) && q[j+1].mes===sumaMes(q[j].mes,1)) j++; if(j-i+1>best.len) best={i, len:j-i+1}; }
+    let resto=q, fin=null;
+    if(best.len>=2){
+      const ms=q.slice(best.i, best.i+best.len), desp=q.slice(best.i+best.len);
+      a.men={n:ms.length, valor:num(ms[0].valor), desde:ms[0].mes, dia:ms[0].dia||"", medio:ms[0].medio||"dinero"};
+      if(desp.length) fin=desp[desp.length-1];
+      resto=q.slice(0,best.i).concat(desp.slice(0,-1));
+    } else if(q.length>1 && /final|saldo/i.test(q[q.length-1].concepto||"")){ fin=q[q.length-1]; resto=q.slice(0,-1); }
+    if(fin) a.fin={mes:fin.mes, dia:fin.dia||"", valor:num(fin.valor), medio:fin.medio||"dinero"};
+    a.ini=resto.map(aIni);
+    return a;
+  }
+  function armCuotas(a){
+    const out=[], dd=d=>{ const k=num(d); return k>=1&&k<=31?k:undefined; };
+    a.ini.forEach(x=>{ if(num(x.valor)>0 && /^\d{4}-\d{2}$/.test(x.mes||"")) out.push({mes:x.mes, dia:dd(x.dia), concepto:x.concepto||"Pago", medio:x.medio, valor:num(x.valor), grupo:"inicial"}); });
+    const n=Math.min(240, num(a.men.n));
+    if(n>0 && num(a.men.valor)>0 && /^\d{4}-\d{2}$/.test(a.men.desde||""))
+      for(let i=0;i<n;i++) out.push({mes:sumaMes(a.men.desde,i), dia:dd(a.men.dia), concepto:"Cuota mensual "+(i+1)+" de "+n, medio:a.men.medio, valor:num(a.men.valor), grupo:"mensual"});
+    if(num(a.fin.valor)>0 && /^\d{4}-\d{2}$/.test(a.fin.mes||"")) out.push({mes:a.fin.mes, dia:dd(a.fin.dia), concepto:"Pago final", medio:a.fin.medio, valor:num(a.fin.valor), grupo:"final"});
+    out.forEach(x=>{ if(x.dia===undefined) delete x.dia; });
+    return out.sort((x,y)=>x.mes<y.mes?-1:x.mes>y.mes?1:({inicial:0,mensual:1,final:2}[x.grupo]-{inicial:0,mensual:1,final:2}[y.grupo]));
+  }
+  function armTotales(a){
+    const ti=a.ini.reduce((s,x)=>s+num(x.valor),0), n=num(a.men.n), tm=n*num(a.men.valor), tf=num(a.fin.valor);
+    return {ti, tm, tf, tot:ti+tm+tf, n, hasta:n>0&&a.men.desde?sumaMes(a.men.desde,n-1):""};
+  }
+  function armFrase(a, pac){
+    const t=armTotales(a), partes=[];
+    const ini=a.ini.filter(x=>num(x.valor)>0);
+    if(ini.length===1) partes.push("un pago de "+cop(num(ini[0].valor))+(ini[0].concepto?" por "+ini[0].concepto.toLowerCase():"")+" "+cuando(ini[0].mes, ini[0].dia));
+    else if(ini.length>1) partes.push(ini.length+" pagos puntuales por "+cop(t.ti)+" ("+ini.map(x=>cop(num(x.valor))+" en "+conDia(x.mes,x.dia)).join("; ")+")");
+    if(t.n>0 && num(a.men.valor)>0) partes.push(t.n+(t.n===1?" cuota mensual de ":" cuotas mensuales de ")+cop(num(a.men.valor))+(t.n>1?" de "+mesNombre(a.men.desde)+" a "+mesNombre(t.hasta):" en "+mesNombre(a.men.desde))+(a.men.dia?", el día "+a.men.dia+" de cada mes":""));
+    if(num(a.fin.valor)>0) partes.push("un pago final de "+cop(num(a.fin.valor))+" "+cuando(a.fin.mes, a.fin.dia));
+    if(!partes.length) return "";
+    const lista = partes.length===1 ? partes[0] : partes.slice(0,-1).join(", ")+" y "+partes[partes.length-1];
+    return "Forma de pago acordada"+(pac?" sobre un precio de "+cop(pac):"")+": "+lista+". Total programado: "+cop(t.tot)+".";
+  }
   function editor(n){
     const r=M.filas.find(x=>x.n===n);
     if(!r){ avisar("El lote "+n+" está disponible: no tiene negocio para registrar pagos.", 4000); return; }
@@ -972,6 +1047,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     const ed={cliente:pl.cliente||r.cliente||"", canal:pl.canal||r.canal||"", etapa:pl.etapa||"", pactado:pl.precio_pactado||"",
       firma:pl.firma?String(pl.firma).slice(0,7):(r.desde?mesDe(r.desde):M.hoyM), tipo:pl.tipo||"por_definir", notas:pl.notas||"",
       cuotas:cuotasDe(pl).map(x=>Object.assign({},x))};
+    ed.arm=armDesde(ed.cuotas, ed.firma);
     const v=document.createElement("div"); v.className="gzEd";
     v.innerHTML='<div class="gzEdC" role="dialog" aria-modal="true" aria-label="Lote '+n+'"><div class="gzEdH"><h3>Lote '+n+' · '+estadoTxt(r.e)+'</h3><button class="gzHB x" id="gzEdX" aria-label="Cerrar">×</button></div><div class="gzEdB"></div></div>';
     document.body.appendChild(v);
@@ -994,21 +1070,8 @@ const GERENCIA = window.GERENCIA = (()=>{
         '</div></section>'+
         '<section class="gzSec"><h3>Forma de pago</h3><p class="gzSub">El cronograma de lo que el cliente se comprometió a pagar. Con él salen lo programado, la mora y las proyecciones.</p>'+
           '<div class="gzSeg" id="eTipo">'+Object.keys(TIPO).map(k=>'<button data-k="'+k+'" class="'+(ed.tipo===k?"on":"")+'">'+TIPO[k]+'</button>').join("")+'</div>'+
-          '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-            '<button class="gzBtn sec" id="eGen"'+(pac?'':' disabled')+'>Llenar con el plan estándar</button>'+
-            (comp?'<button class="gzBtn sec" id="eComp">Traer la propuesta del comparador</button>':'')+
-            '<button class="gzBtn sec" id="eAdd">+ Agregar un pago</button>'+
-            '<button class="gzBtn sec" id="eAddN">+ Cuotas iguales</button></div>'+
-          '<div id="eNcuo" hidden style="margin-top:10px" class="gzFm"><label>Cuántas<input id="eNn" inputmode="numeric" value="12"></label><label>Valor de cada una<input id="eNv" inputmode="numeric" placeholder="$"></label>'+
-            '<label>Desde<input id="eNd" type="month" value="'+CUO_INI+'"></label><label>Medio<select id="eNm">'+Object.keys(MEDIOS).map(k=>'<option value="'+k+'">'+MEDIOS[k]+'</option>').join("")+'</select></label>'+
-            '<label>&nbsp;<button class="gzBtn" id="eNok" style="margin:0">Agregar cuotas</button></label></div>'+
-          (ed.cuotas.length?'<div class="gzTb" style="margin-top:12px"><table class="gzQ"><thead><tr><th style="width:130px">Mes</th><th>Concepto</th><th style="width:110px">Medio</th><th style="width:150px">Valor</th><th></th></tr></thead><tbody>'+
-            ed.cuotas.map((q,i)=>'<tr><td><input type="month" data-i="'+i+'" data-f="mes" value="'+esc(q.mes)+'"></td><td><input data-i="'+i+'" data-f="concepto" value="'+esc(q.concepto)+'"></td>'+
-              '<td><select data-i="'+i+'" data-f="medio">'+Object.keys(MEDIOS).map(k=>'<option value="'+k+'"'+(q.medio===k?" selected":"")+'>'+MEDIOS[k]+'</option>').join("")+'</select></td>'+
-              '<td><input inputmode="numeric" data-i="'+i+'" data-f="valor" value="'+fmtN(num(q.valor))+'"></td><td><button class="del" data-del="'+i+'" aria-label="Quitar">×</button></td></tr>').join("")+
-            '</tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Sin cronograma. Llénalo con el plan estándar o agrega los pagos uno por uno.</div>')+
-          '<div class="gzSum" style="margin-top:10px"><span>Programado: <b>'+cop(tot)+'</b> en '+ed.cuotas.length+' pagos</span>'+
-            '<span>'+(pac?(Math.round(tot)===Math.round(pac)?'<span class="gzChip okc">Cuadra con el precio pactado</span>':'<span class="gzChip mora">'+(tot<pac?'Faltan ':'Sobran ')+cop(Math.abs(pac-tot))+'</span>'):'<span class="mut">Sin precio pactado</span>')+'</span></div>'+
+          (ed.tipo==="personalizado" ? htmlArmador(pac) : ed.tipo==="etapa" ? htmlEstandar(pac,tot) :
+            '<div class="gzMsg" style="padding:14px 0">Sin cronograma: el negocio queda sólo con el precio pactado. Escoge <b>Plan estándar</b> o <b>Personalizado</b> para programar los pagos.</div>')+
           '<div class="gzFm" style="margin-top:12px"><label style="grid-column:1/-1">Notas<textarea id="eNot" rows="2">'+esc(ed.notas)+'</textarea></label></div>'+
           '<div class="gzErr" id="eErr"></div>'+
           '<button class="gzBtn" id="eGuardar">Guardar forma de pago</button>'+
@@ -1016,6 +1079,95 @@ const GERENCIA = window.GERENCIA = (()=>{
         '</section>'+
         seccionPagos()+seccionDocsLote(n)+historialLote(n);
       enganchesEd();
+    }
+    function htmlEstandar(pac,tot){
+      return '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gzBtn sec" id="eGen"'+(pac?'':' disabled')+'>Llenar con el plan estándar</button></div>'+
+        (ed.cuotas.length?'<div class="gzTb" style="margin-top:12px"><table class="gzQ"><thead><tr><th style="width:130px">Mes</th><th>Concepto</th><th style="width:110px">Medio</th><th style="width:150px">Valor</th><th></th></tr></thead><tbody>'+
+          ed.cuotas.map((q,i)=>'<tr><td><input type="month" data-i="'+i+'" data-f="mes" value="'+esc(q.mes)+'"></td><td><input data-i="'+i+'" data-f="concepto" value="'+esc(q.concepto)+'"></td>'+
+            '<td><select data-i="'+i+'" data-f="medio">'+Object.keys(MEDIOS).map(k=>'<option value="'+k+'"'+(q.medio===k?" selected":"")+'>'+MEDIOS[k]+'</option>').join("")+'</select></td>'+
+            '<td><input inputmode="numeric" data-i="'+i+'" data-f="valor" value="'+fmtN(num(q.valor))+'"></td><td><button class="del" data-del="'+i+'" aria-label="Quitar">×</button></td></tr>').join("")+
+          '</tbody></table></div>':'<div class="gzMsg" style="padding:14px 0">Toca <b>Llenar con el plan estándar</b>: 20 % de cuota inicial a la firma, 23 cuotas mensuales y una cuota final.</div>')+
+        '<div class="gzSum" style="margin-top:10px"><span>Programado: <b>'+cop(tot)+'</b> en '+ed.cuotas.length+' pagos</span><span>'+chipCuadre(pac,tot)+'</span></div>';
+    }
+    function chipCuadre(pac,tot){
+      return pac ? (Math.round(tot)===Math.round(pac)?'<span class="gzChip okc">Cuadra con el precio pactado</span>':'<span class="gzChip mora">'+(tot<pac?'Faltan ':'Sobran ')+cop(Math.abs(pac-tot))+'</span>') : '<span class="mut">Sin precio pactado</span>';
+    }
+    function htmlArmador(pac){
+      const a=ed.arm, t=armTotales(a), med=v=>Object.keys(MEDIOS).map(k=>'<option value="'+k+'"'+(v===k?" selected":"")+'>'+MEDIOS[k]+'</option>').join("");
+      const crono=armCuotas(a);
+      return '<div class="gzArm">'+
+        (comp?'<button class="gzBtn sec" id="eComp" style="margin:0">Traer la propuesta del comparador</button>':'')+
+        '<div class="gzArmB"><div class="hd"><h4>Pagos puntuales</h4><span class="tt">'+cop(t.ti)+'</span></div>'+
+          '<p class="ayuda">Separación, cuota inicial, abonos o pagos con vehículo, CDT o inmueble. Uno por fila.</p>'+
+          (a.ini.length?'<div class="gzTb"><table class="gzQ gzArmT"><thead><tr><th style="width:132px">Mes</th><th style="width:62px">Día</th><th>Concepto</th><th style="width:108px">Medio</th><th style="width:140px">Valor</th><th></th></tr></thead><tbody>'+
+            a.ini.map((x,i)=>'<tr><td><input type="month" data-ai="'+i+'" data-af="mes" value="'+esc(x.mes)+'"></td><td><input inputmode="numeric" data-ai="'+i+'" data-af="dia" value="'+esc(x.dia||"")+'" placeholder="—"></td>'+
+              '<td><input data-ai="'+i+'" data-af="concepto" value="'+esc(x.concepto)+'" placeholder="Separación, a la firma, abono…"></td><td><select data-ai="'+i+'" data-af="medio">'+med(x.medio)+'</select></td>'+
+              '<td><input inputmode="numeric" class="gzV" data-ai="'+i+'" data-af="valor" value="'+fmtN(num(x.valor))+'" placeholder="$"></td><td><button class="del" data-adel="'+i+'" aria-label="Quitar">×</button></td></tr>').join("")+
+          '</tbody></table></div>':'')+
+          '<button class="gzBtn sec" id="aIniAdd" style="margin-top:8px">+ Agregar pago puntual</button></div>'+
+        '<div class="gzArmB"><div class="hd"><h4>Cuotas mensuales</h4><span class="tt" id="aMenTot">'+cop(t.tm)+'</span></div>'+
+          '<div class="gzFm"><label>Cuántas cuotas<input id="aMenN" inputmode="numeric" value="'+(t.n||"")+'" placeholder="Ej.: 24"></label>'+
+            '<label>Valor de cada cuota<input id="aMenV" class="gzV" inputmode="numeric" value="'+fmtN(num(a.men.valor))+'" placeholder="$"></label>'+
+            '<label>Primera cuota<input id="aMenD" type="month" value="'+esc(a.men.desde||"")+'"></label>'+
+            '<label>Día de pago<input id="aMenDia" inputmode="numeric" value="'+esc(a.men.dia||"")+'" placeholder="Opcional"></label>'+
+            '<label>Medio<select id="aMenM">'+med(a.men.medio)+'</select></label></div>'+
+          '<p class="ayuda" id="aMenTxt" style="margin-top:8px">'+txtMen(a)+'</p>'+
+          '<button class="gzBtn sec" id="aMenCalc" style="margin-top:4px"'+(pac?'':' disabled')+'>Calcular la cuota con lo que falta</button></div>'+
+        '<div class="gzArmB"><div class="hd"><h4>Pago final</h4><span class="tt" id="aFinTot">'+cop(t.tf)+'</span></div>'+
+          '<div class="gzFm"><label>Mes<input id="aFinMes" type="month" value="'+esc(a.fin.mes||"")+'"></label>'+
+            '<label>Día<input id="aFinDia" inputmode="numeric" value="'+esc(a.fin.dia||"")+'" placeholder="Opcional"></label>'+
+            '<label>Medio<select id="aFinM">'+med(a.fin.medio)+'</select></label>'+
+            '<label>Valor<input id="aFinV" class="gzV" inputmode="numeric" value="'+fmtN(num(a.fin.valor))+'" placeholder="$"></label></div>'+
+          '<button class="gzBtn sec" id="aFinCalc" style="margin-top:8px"'+(pac?'':' disabled')+'>Calcular el pago final con lo que falta</button></div>'+
+        '<div class="gzArmR" id="aRes">'+htmlResumen(pac)+'</div>'+
+        '<details class="gzMas"><summary>Ver el cronograma pago por pago ('+crono.length+' pagos)</summary>'+
+          (crono.length?'<div class="gzTb"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Medio</th><th class="n">Valor</th></tr></thead><tbody>'+
+            crono.map(x=>'<tr><td>'+(x.dia?x.dia+' ':'')+mesLargo(x.mes)+'</td><td>'+esc(x.concepto)+'</td><td>'+MEDIOS[x.medio]+'</td><td class="n">'+cop(x.valor)+'</td></tr>').join("")+
+          '</tbody></table></div>':'<p class="gzSub" style="margin:6px 0">Todavía no hay pagos programados.</p>')+'</details>'+
+      '</div>';
+    }
+    function txtMen(a){
+      const t=armTotales(a);
+      if(!(t.n>0 && num(a.men.valor)>0)) return 'Escribe cuántas cuotas y el valor de cada una, o toca <b>Calcular la cuota con lo que falta</b>.';
+      return t.n+' cuota'+(t.n>1?'s':'')+' de <b>'+cop(num(a.men.valor))+'</b>'+(a.men.desde?(t.n>1?' · de '+mesLargo(a.men.desde)+' a '+mesLargo(t.hasta):' · '+mesLargo(a.men.desde)):'')+(a.men.dia?' · el día '+a.men.dia:'')+' · total '+cop(t.tm);
+    }
+    function htmlResumen(pac){
+      const a=ed.arm, t=armTotales(a), fr=armFrase(a,pac);
+      const fila=(k,d,v)=>'<tr><td>'+k+'</td><td class="mut">'+d+'</td><td class="n">'+cop(v)+'</td></tr>';
+      return '<div class="hd"><h4>Resumen del acuerdo</h4>'+chipCuadre(pac,t.tot)+'</div>'+
+        '<table class="gzArmS"><tbody>'+
+          fila('Pagos puntuales', a.ini.filter(x=>num(x.valor)>0).length+' pago(s)', t.ti)+
+          fila('Cuotas mensuales', t.n>0&&num(a.men.valor)>0 ? t.n+' × '+cop(num(a.men.valor)) : '—', t.tm)+
+          fila('Pago final', num(a.fin.valor)>0 ? conDia(a.fin.mes,a.fin.dia) : '—', t.tf)+
+          '<tr class="tot"><td>Total programado</td><td class="mut">'+(pac?'Pactado '+cop(pac):'')+'</td><td class="n">'+cop(t.tot)+'</td></tr>'+
+        '</tbody></table>'+
+        (fr?'<p class="gzFrase" id="aFrase">'+esc(fr)+'</p><button class="gzBtn sec" id="aCopiar" style="margin-top:6px">Copiar el resumen</button>':'');
+    }
+    function leerArm(){
+      if(ed.tipo!=="personalizado") return;
+      const g=id=>B.querySelector(id), a=ed.arm;
+      B.querySelectorAll("[data-ai]").forEach(el=>{ const x=a.ini[+el.dataset.ai]; if(!x) return; const f=el.dataset.af;
+        x[f] = f==="valor" ? num(el.value) : f==="dia" ? (num(el.value)>=1&&num(el.value)<=31?num(el.value):"") : el.value; });
+      if(g("#aMenN")){
+        a.men.n=Math.min(240,num(g("#aMenN").value)); a.men.valor=num(g("#aMenV").value); a.men.desde=g("#aMenD").value||a.men.desde;
+        const dm=num(g("#aMenDia").value); a.men.dia=dm>=1&&dm<=31?dm:""; a.men.medio=g("#aMenM").value;
+        a.fin.mes=g("#aFinMes").value; const df=num(g("#aFinDia").value); a.fin.dia=df>=1&&df<=31?df:""; a.fin.medio=g("#aFinM").value; a.fin.valor=num(g("#aFinV").value);
+      }
+      ed.cuotas=armCuotas(a);
+    }
+    function leerArmSinDom(){ ed.cuotas=armCuotas(ed.arm); }
+    function refrescarResumen(){
+      leer(); const pac=num(ed.pactado), a=ed.arm, t=armTotales(a);
+      const r=B.querySelector("#aRes"); if(r){ r.innerHTML=htmlResumen(pac); engancharCopiar(); }
+      const mt=B.querySelector("#aMenTxt"); if(mt) mt.innerHTML=txtMen(a);
+      const x1=B.querySelector("#aMenTot"); if(x1) x1.textContent=cop(t.tm);
+      const x2=B.querySelector("#aFinTot"); if(x2) x2.textContent=cop(t.tf);
+    }
+    function engancharCopiar(){
+      const b=B.querySelector("#aCopiar"); if(!b) return;
+      b.onclick=async()=>{ const t=(B.querySelector("#aFrase")||{}).textContent||"";
+        try{ await navigator.clipboard.writeText(t); avisar("Resumen copiado: pégalo en WhatsApp o en un correo.", 3500); }
+        catch(e){ const r=document.createRange(); r.selectNodeContents(B.querySelector("#aFrase")); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); avisar("Selecciona y copia el texto resaltado.", 3500); } };
     }
     function seccionPagos(){
       const rs=D.recaudos.filter(x=>x.lote===n);
@@ -1051,6 +1203,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       ed.cliente=g("#eCli").value.trim(); ed.canal=g("#eCan").value;
       ed.pactado=num(g("#ePac").value)||""; ed.firma=g("#eFir").value||ed.firma; ed.notas=g("#eNot").value;
       B.querySelectorAll(".gzQ [data-f]").forEach(el=>{ const q=ed.cuotas[+el.dataset.i]; if(!q) return; q[el.dataset.f]= el.dataset.f==="valor" ? num(el.value) : el.value; });
+      leerArm();
     }
     function enganchesEd(){
       engancharDocs(B, ()=>recargarYVolver(n));
@@ -1059,24 +1212,44 @@ const GERENCIA = window.GERENCIA = (()=>{
       g("#ePac").addEventListener("input",ev=>{ const p=ev.target.selectionStart, a=ev.target.value.length; ev.target.value=fmtN(num(ev.target.value)); });
       B.querySelectorAll('.gzQ input[data-f="valor"], #pVal, #eNv').forEach(i=>i.addEventListener("input",ev=>{ ev.target.value=fmtN(num(ev.target.value)); }));
       B.querySelectorAll('.gzQ [data-f]').forEach(i=>i.addEventListener("change",()=>{ leer(); pintarEd(); }));
-      g("#eTipo").onclick=ev=>{ const b=ev.target.closest("button"); if(!b) return; leer(); ed.tipo=b.dataset.k; pintarEd(); };
-      g("#eGen").onclick=()=>{ leer(); if(!ed.pactado) return;
+      g("#eTipo").onclick=ev=>{ const b=ev.target.closest("button"); if(!b) return; leer(); const nuevo=b.dataset.k;
+        if(nuevo==="personalizado" && ed.tipo!=="personalizado") ed.arm=armDesde(ed.cuotas, ed.firma);
+        ed.tipo=nuevo; pintarEd(); };
+      if(g("#aIniAdd")){
+        B.querySelectorAll(".gzV").forEach(i=>i.addEventListener("input",ev=>{ ev.target.value=fmtN(num(ev.target.value)); refrescarResumen(); }));
+        B.querySelectorAll(".gzArm input:not(.gzV), .gzArm select").forEach(i=>i.addEventListener("input",refrescarResumen));
+        B.querySelectorAll(".gzArm input[type=month], .gzArm select").forEach(i=>i.addEventListener("change",()=>{ leer(); pintarEd(); }));
+        g("#aIniAdd").onclick=()=>{ leer(); const u=ed.arm.ini[ed.arm.ini.length-1]; ed.arm.ini.push({mes:u?u.mes:ed.firma, dia:"", concepto:ed.arm.ini.length?"":"Separación", medio:"dinero", valor:0}); leerArm(); pintarEd(); };
+        B.querySelectorAll("[data-adel]").forEach(b=>b.onclick=()=>{ leer(); ed.arm.ini.splice(+b.dataset.adel,1); leerArm(); pintarEd(); });
+        g("#aMenCalc").onclick=()=>{ leer(); const a=ed.arm, t=armTotales(a), pac=num(ed.pactado); let msg="";
+          if(!(t.n>0)){ g("#eErr").textContent="Escribe primero cuántas cuotas mensuales son."; return; }
+          const falta=pac-t.ti-t.tf; if(falta<=0){ g("#eErr").textContent="Con los pagos puntuales y el pago final ya se cubre el precio pactado."; return; }
+          const base=falta/t.n; a.men.valor = base>=100000 ? Math.floor(base/1000)*1000 : Math.floor(base);   /* cuota redonda, en miles */
+          const sobra=falta-a.men.valor*t.n;
+          if(sobra>0 && num(a.fin.valor)>0){ a.fin.valor=num(a.fin.valor)+sobra; msg="La cuota quedó en "+cop(a.men.valor)+"; los "+cop(sobra)+" del redondeo se sumaron al pago final."; }
+          else msg = sobra>0 ? "La cuota quedó en "+cop(a.men.valor)+". Faltan "+cop(sobra)+" por el redondeo: agrégalos al pago final o a un pago puntual." : "";
+          leerArmSinDom(); pintarEd(); if(msg) avisar(msg, 6000); };
+        g("#aFinCalc").onclick=()=>{ leer(); const a=ed.arm, t=armTotales(a), pac=num(ed.pactado); let msg="";
+          const falta=pac-t.ti-t.tm; if(falta<=0){ g("#eErr").textContent="Con los pagos puntuales y las cuotas mensuales ya se cubre el precio pactado."; return; }
+          a.fin.valor=falta; if(!a.fin.mes) a.fin.mes = t.hasta ? sumaMes(t.hasta,1) : sumaMes(ed.firma||M.hoyM,12);
+          leerArmSinDom(); pintarEd(); if(msg) avisar(msg, 6000); };
+        engancharCopiar();
+      }
+      const eg=g("#eGen"); if(eg) eg.onclick=()=>{ leer(); if(!ed.pactado) return;
         if(ed.cuotas.length && !confirmar("Esto reemplaza los "+ed.cuotas.length+" pagos del cronograma por el plan estándar. ¿Sigues?")) return;
         ed.cuotas=planEtapa(num(ed.pactado), 4, ed.firma); ed.tipo="etapa"; pintarEd(); };
       const gc=g("#eComp"); if(gc) gc.onclick=()=>{ leer(); if(ed.cuotas.length && !confirmar("Esto reemplaza el cronograma por la propuesta guardada en el comparador. ¿Sigues?")) return;
-        ed.cuotas=comp.cuotas.map(x=>Object.assign({},x)); ed.tipo="personalizado";
+        ed.cuotas=comp.cuotas.map(x=>Object.assign({},x)); ed.tipo="personalizado"; ed.arm=armDesde(ed.cuotas, comp.firma||ed.firma);
         if(!ed.etapa && comp.etapa) ed.etapa=comp.etapa; if(!ed.pactado && comp.precio) ed.pactado=comp.precio; if(!ed.cliente && comp.cliente) ed.cliente=comp.cliente;
         if(comp.firma) ed.firma=comp.firma; pintarEd(); };
-      g("#eAdd").onclick=()=>{ leer(); const ult=ed.cuotas[ed.cuotas.length-1]; ed.cuotas.push({mes:ult?sumaMes(ult.mes,1):ed.firma, concepto:"", medio:"dinero", valor:0}); if(ed.tipo==="por_definir") ed.tipo="personalizado"; pintarEd(); };
-      g("#eAddN").onclick=()=>{ g("#eNcuo").hidden=!g("#eNcuo").hidden; };
-      g("#eNok").onclick=()=>{ leer(); const k=Math.min(120,num(g("#eNn").value)), val=num(g("#eNv").value), d=g("#eNd").value||CUO_INI, m=g("#eNm").value;
-        if(!k||!val){ g("#eErr").textContent="Escribe cuántas cuotas y el valor de cada una."; return; }
-        for(let i=0;i<k;i++) ed.cuotas.push({mes:sumaMes(d,i), concepto:"Cuota "+(i+1)+" de "+k, medio:m, valor:val});
-        ed.cuotas.sort((a,b)=>a.mes<b.mes?-1:a.mes>b.mes?1:0); if(ed.tipo==="por_definir") ed.tipo="personalizado"; pintarEd(); };
       B.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ leer(); ed.cuotas.splice(+b.dataset.del,1); pintarEd(); });
       g("#eGuardar").onclick=async()=>{
         leer(); const err=g("#eErr"), bt=g("#eGuardar");
-        const q=ed.cuotas.filter(x=>num(x.valor)>0 && /^\d{4}-\d{2}$/.test(x.mes)).map(x=>({mes:x.mes, concepto:x.concepto||"", medio:x.medio, valor:num(x.valor)}));
+        const q=ed.cuotas.filter(x=>num(x.valor)>0 && /^\d{4}-\d{2}$/.test(x.mes)).map(x=>{ const o={mes:x.mes, concepto:x.concepto||"", medio:x.medio, valor:num(x.valor)};
+          if(x.dia) o.dia=num(x.dia); if(x.grupo) o.grupo=x.grupo; return o; });
+        const totQ=q.reduce((s2,x)=>s2+x.valor,0);
+        if(q.length && ed.pactado && Math.round(totQ)!==Math.round(num(ed.pactado)) &&
+           !confirmar("El cronograma suma "+cop(totQ)+" y el precio pactado es "+cop(num(ed.pactado))+" ("+(totQ<num(ed.pactado)?"faltan ":"sobran ")+cop(Math.abs(num(ed.pactado)-totQ))+"). ¿Guardas igual?")) return;
         if(ed.tipo!=="por_definir" && !q.length){ err.textContent="El cronograma está vacío: llénalo o marca la forma de pago como Por definir."; return; }
         if(!ed.pactado && q.length){ err.textContent="Falta el precio pactado."; return; }
         bt.disabled=true; bt.textContent="Guardando…"; err.textContent="";
