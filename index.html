@@ -30,13 +30,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <!-- MapLibre GL JS 4.7.1 servido desde este mismo repositorio: si el CDN se cae, el mapa sigue -->
-<link rel="stylesheet" href="maplibre-gl.css?v=20261207a">
+<link rel="stylesheet" href="maplibre-gl.css?v=20261210a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..700,0..100&family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="armazon.css?v=20261207a">
-<link rel="stylesheet" href="portada.css?v=20261207a">
-<link rel="stylesheet" href="analisis.css?v=20261207a">
+<link rel="stylesheet" href="armazon.css?v=20261210a">
+<link rel="stylesheet" href="portada.css?v=20261210a">
+<link rel="stylesheet" href="analisis.css?v=20261210a">
 <style>
 :root{
   --forest:#32402F; --forest-2:#4E6247; --gold:#9B7A48; --gold-2:#B8955C;
@@ -970,7 +970,7 @@ body.baseClara .rotCota{color:#6B5C38;
   </div>
 </div>
 
-<script src="maplibre-gl.js?v=20261207a"></script>
+<script src="maplibre-gl.js?v=20261210a"></script>
 <script>
 /* Aviso franco si algo no carga: nunca una pantalla en blanco sin explicación */
 window.FALLO = function(t, d){
@@ -992,7 +992,7 @@ window.addEventListener("error", function(ev){
   }
 }, true);
 </script>
-<script src="lotes.js?v=20261207a"></script>
+<script src="lotes.js?v=20261210a"></script>
 <script>
 /* =============================================================================
    Laureles Campestre — mapa de ventas
@@ -2517,7 +2517,7 @@ function pintarFicha(n){
           : '<div class="negocio falta"><b>Sin registro de agente ni cliente.</b> Este lote se marcó '+ESTADOS[p.estado].t.toLowerCase()+
             ' antes de que se pidieran los nombres. <button id="bCompletar">Completar datos</button></div>')
       : '')+
-    (ROL.esVentas()
+    (ROL.esVentas() && esAgente() ? htmlSolicitud(p) : ROL.esVentas()
       ? '<div class="et" style="margin-top:18px">Cambiar estado</div>'+
         '<div class="seg" id="segEstado">'+
           Object.entries(ESTADOS).map(([k,e])=>{
@@ -2559,6 +2559,8 @@ function pintarFicha(n){
     SB.activo() ? "Separar, vender o reservar pide el nombre del agente y del cliente. El color lo ven todos; los nombres, sólo los administradores."
                 : "Modo local: el cambio sólo se ve en este dispositivo. Conecte Supabase en Ajustes para compartirlo.";
   const bEV=document.getElementById("bEntrarVentas"); if(bEV) bEV.onclick=()=>ROL.hoja();
+  const bSo=document.getElementById("bSolSep"); if(bSo) bSo.onclick=()=>solicitarSeparacion(p.lote);
+  const bSc=document.getElementById("bSolCan"); if(bSc) bSc.onclick=()=>cancelarSolicitud(p.lote, +bSc.dataset.id);
   const bPr=ficha.querySelector("#bProsp"); if(bPr) bPr.onclick=()=>hojaProspecto(p,v,et);
   const bCm=ficha.querySelector("#bComparar"); if(bCm) bCm.onclick=()=>{ if(window.COMPARADOR) COMPARADOR.abrir(p.lote); };
   const bCo=ficha.querySelector("#bCompletar"); if(bCo) bCo.onclick=()=>cambiarEstado(p.lote,p.estado);
@@ -2914,6 +2916,7 @@ const ROL = (()=>{
                                 : "Modo consulta: nada de lo que toque se guarda"; }
     /* si la ficha está abierta, se vuelve a pintar con los permisos nuevos */
     if(S.sel!=null && document.getElementById("ficha").classList.contains("on")) pintarFicha(S.sel);
+    try{ if(window.cargarSolicitudes) setTimeout(window.cargarSolicitudes, 0); }catch(e){}
   }
 
   /* ----------------------------- hoja de entrada -------------------------- */
@@ -3529,29 +3532,128 @@ function compartirLote(p){
 <!-- ------------- análisis del lote: mismo motor del plano vivo ------------- -->
 <div class="scrim" id="anlModal" hidden><div class="sheet ancha" id="anlBody"></div></div>
 <script>window.MEDIOS={"bosque":"medios/bosque.jpg","canada":"medios/canada.jpg","casa_aerea":"medios/aerea_cenital.jpg","casa_render":"medios/casa_render_316.jpg","casa_volumen":"medios/casa_volumen.jpg","casa_cerca":"medios/casa_cerca.jpg","casa_galpones":"medios/casa_galpones.jpg","clip":"medios/clip.mp4","cordillera":"medios/cordillera.jpg","guayacan":"medios/guayacan.jpg","hero":"medios/aerea_hero.jpg","praderas":"medios/aerea_lotes.jpg","intro":"medios/intro.mp4","logo":"medios/logo.png","vida_perfil_vial":"medios/vida_perfil_vial.jpg","vida_ciclorruta":"medios/vida_ciclorruta.jpg","vida_infantil":"medios/vida_infantil.jpg","vida_gimnasio":"medios/vida_gimnasio.jpg","vida_padel":"medios/vida_padel.jpg","aerea_hero":"medios/aerea_hero.jpg","aerea_predio":"medios/aerea_predio.jpg","aerea_cenital":"medios/aerea_cenital.jpg","aerea_anillo":"medios/aerea_anillo.jpg","aerea_canada":"medios/aerea_canada.jpg","aerea_samanes":"medios/aerea_samanes.jpg","aerea_via_pradera":"medios/aerea_via_pradera.jpg","aerea_via_samanes":"medios/aerea_via_samanes.jpg","aerea_via_cordillera":"medios/aerea_via_cordillera.jpg","aerea_lotes":"medios/aerea_lotes.jpg","aerea_sector_alto":"medios/aerea_sector_alto.jpg","aerea_acceso":"medios/aerea_acceso.jpg"};</script>
-<script src="datos-analisis.js?v=20261207a"></script>
-<script src="datos-terreno.js?v=20261207a"></script>
-<script src="datos-logo.js?v=20261207a"></script>
-<script src="adaptador.js?v=20261207a"></script>
-<script src="analisis.js?v=20261207a"></script>
-<script src="datos-via.js?v=20261207a"></script>
-<script src="datos-entrada.js?v=20261207a"></script>
-<script src="r3d.js?v=20261207a"></script>
-<script src="datos-arboles.js?v=20261207a"></script>
-<script src="paisaje.js?v=20261207a"></script>
-<script src="recorrido.js?v=20261207a"></script>
-<script src="maqueta.js?v=20261207a"></script>
-<script src="visor360.js?v=20261207a"></script>
-<script src="vuelo.js?v=20261207a"></script>
-<script src="sitios-iconos.js?v=20261207a"></script>
-<script src="armazon.js?v=20261207a"></script>
-<script src="acceso.js?v=20261207a"></script>
-<script src="portada.js?v=20261207a"></script>
-<script src="ia.js?v=20261207a"></script>
-<script src="panel.js?v=20261207a"></script>
-<script src="gerencia.js?v=20261207a"></script>
-<script src="comparador.js?v=20261207a"></script>
-<script src="ayuda.js?v=20261207a"></script>
+<script src="datos-analisis.js?v=20261210a"></script>
+<script src="datos-terreno.js?v=20261210a"></script>
+<script src="datos-logo.js?v=20261210a"></script>
+<script src="adaptador.js?v=20261210a"></script>
+<script src="analisis.js?v=20261210a"></script>
+<script src="datos-via.js?v=20261210a"></script>
+<script src="datos-entrada.js?v=20261210a"></script>
+<script src="r3d.js?v=20261210a"></script>
+<script src="datos-arboles.js?v=20261210a"></script>
+<script src="paisaje.js?v=20261210a"></script>
+<script src="recorrido.js?v=20261210a"></script>
+<script src="maqueta.js?v=20261210a"></script>
+<script src="visor360.js?v=20261210a"></script>
+<script src="vuelo.js?v=20261210a"></script>
+<script src="sitios-iconos.js?v=20261210a"></script>
+<script src="armazon.js?v=20261210a"></script>
+<script src="acceso.js?v=20261210a"></script>
+<script src="portada.js?v=20261210a"></script>
+<script src="ia.js?v=20261210a"></script>
+<script src="panel.js?v=20261210a"></script>
+<script>
+/* La Gerencia sólo se descarga cuando alguien la abre (o pasa el puntero por su botón):
+   el público no carga sus 130 KB. Mismo sello ?v= que el resto de archivos. */
+(function(){ var V="20261210a", prom=null, stub;
+  function cargar(){ if(!prom) prom=new Promise(function(ok,mal){ var s=document.createElement("script"); s.src="gerencia.js?v="+V;
+      s.onload=ok; s.onerror=function(){ prom=null; mal(new Error("No se pudo cargar la Gerencia.")); }; document.head.appendChild(s); }); return prom; }
+  stub={ abrir:function(){ cargar().then(function(){ if(window.GERENCIA && window.GERENCIA!==stub) window.GERENCIA.abrir(); })
+          ["catch"](function(e){ if(window.avisar) avisar(e.message+" Revisa la conexión e intenta de nuevo.", 5000); }); }, precargar:cargar };
+  window.GERENCIA=stub;
+  document.addEventListener("pointerover", function(ev){ var t=ev.target; if(t && t.closest && t.closest(".ptGer,#bGer,#bGerH")) cargar()["catch"](function(){}); }, {passive:true});
+})();
+</script>
+<script src="comparador.js?v=20261210a"></script>
+<script>
+/* ---------------- solicitudes de separación ----------------
+   Los agentes de Century 21 no cambian lotes: desde la ficha mandan una solicitud
+   (cliente y forma de pago propuesta) y la gerencia o los propietarios la aprueban
+   en el tablero. La gerencia ve un número en su botón cuando hay solicitudes. */
+const SOL={};
+let SOL_T=0;
+function esAgente(){ const pf=ROL.perfil(); return !!(pf && pf.rol==="agente"); }
+function miUid(t){ try{ return JSON.parse(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).sub; }catch(e){ return null; } }
+async function cargarSolicitudes(forzar){
+  const bg=document.getElementById("bGer"), pg=document.querySelectorAll(".ptGer");
+  const marcar=n=>{ [bg].concat([...pg]).forEach(b=>{ if(!b) return; if(n){ b.dataset.n=n; b.title="Hay "+n+(n===1?" solicitud":" solicitudes")+" de separación por aprobar"; } else delete b.dataset.n; }); };
+  if(!ROL.esVentas()){ Object.keys(SOL).forEach(k=>delete SOL[k]); marcar(0); return; }
+  if(!forzar && Date.now()-SOL_T<15000) return; SOL_T=Date.now();
+  const t=await ROL.token(); if(!t) return;
+  try{
+    const r=await fetch(CFG.supabaseUrl.replace(/\/$/,"")+"/rest/v1/laureles_solicitudes?select=id,lote,cliente,estado,creado,motivo,resuelta_por,usuario&order=creado.desc&limit=300",
+      {headers:{"apikey":CFG.supabaseKey,"Authorization":"Bearer "+t}});
+    if(!r.ok) return;
+    const filas=await r.json(), yo=miUid(t);
+    Object.keys(SOL).forEach(k=>delete SOL[k]);
+    filas.filter(x=>x.usuario===yo).forEach(x=>{ if(!SOL[x.lote]) SOL[x.lote]=x; });
+    const pf=ROL.perfil()||{}, gest=pf.rol==="gerencia"||pf.rol==="propietario"||ROL.puedeLiberar();
+    const pend=gest?filas.filter(x=>x.estado==="pendiente").length:0;
+    marcar(pend);
+    if(pend){ let ya=false; try{ ya=sessionStorage.getItem("laureles.solAviso")===String(pend); sessionStorage.setItem("laureles.solAviso",String(pend)); }catch(e){}
+      if(!ya) avisar("Tienes "+pend+(pend===1?" solicitud":" solicitudes")+" de separación por aprobar en Gerencia.", 6000); }
+    if(S.sel!=null && document.getElementById("ficha").classList.contains("on")) pintarFicha(S.sel);
+  }catch(e){}
+}
+window.cargarSolicitudes=cargarSolicitudes;
+function htmlSolicitud(p){
+  const s=SOL[p.lote], fecha=d=>new Date(d).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"});
+  let h='<div class="et" style="margin-top:18px">Separación</div>';
+  if(s && s.estado==="pendiente")
+    return h+'<div class="soloLectura">Enviaste la solicitud de separación para <b>'+escH(s.cliente)+'</b> el '+fecha(s.creado)+
+      '. Está <b>pendiente de aprobación</b> del administrador de Laureles Campestre.<br><button id="bSolCan" data-id="'+s.id+'">Cancelar mi solicitud</button></div>';
+  if(p.estado==="disponible"){
+    if(s && s.estado==="rechazada") h+='<div class="pista" style="margin-bottom:8px">Tu solicitud anterior no se aprobó'+(s.motivo?': '+escH(s.motivo):'')+'.</div>';
+    return h+'<button class="anlBtn" id="bSolSep" style="width:100%">Solicitar separación de este lote</button>'+
+      '<div class="pista" style="font-size:11.5px;color:var(--muted);margin-top:6px">La solicitud le llega al administrador de Laureles Campestre para aprobarla. Mientras tanto el lote sigue disponible.</div>';
+  }
+  return h+'<div class="pista">'+(s && s.estado==="aprobada" ? 'Tu solicitud fue aprobada: el lote quedó separado.' : 'Este lote no está disponible.')+'</div>';
+}
+function solicitarSeparacion(n){
+  if(!ROL.nombre()){ ROL.asegurarPerfil().then(pf=>{ if(pf && pf.nombre) solicitarSeparacion(n); else ROL.pedirPerfil(()=>solicitarSeparacion(n)); }); return; }
+  document.getElementById("hojaTit").textContent="Solicitar separación del lote "+n;
+  document.getElementById("hojaCuerpo").innerHTML=
+    '<div class="pista">La solicitud le llega al administrador de Laureles Campestre. Cuando la apruebe, el lote queda separado a tu nombre y el del cliente.</div>'+
+    '<label for="sCl">Nombre del cliente *</label><input type="text" id="sCl" placeholder="Nombre y apellido del cliente">'+
+    '<label for="sNot">Forma de pago propuesta y observaciones</label><input type="text" id="sNot" placeholder="Ej.: separa con $20 millones el viernes, 20 % de inicial…">'+
+    '<div class="pista" id="sErr" style="color:#A3543F;margin-top:10px"></div>';
+  document.getElementById("hojaPie").innerHTML='<button class="sec" id="bCancel">Cancelar</button><button class="pri" id="bSolOk">Enviar solicitud</button>';
+  velo.classList.add("on");
+  document.getElementById("bCancel").onclick=()=>velo.classList.remove("on");
+  document.getElementById("bSolOk").onclick=async()=>{
+    const cl=document.getElementById("sCl").value.trim(), nt=document.getElementById("sNot").value.trim(), err=document.getElementById("sErr"), b=document.getElementById("bSolOk");
+    if(cl.length<3){ err.textContent="Escribe el nombre del cliente."; document.getElementById("sCl").focus(); return; }
+    b.disabled=true; b.textContent="Enviando…"; err.textContent="";
+    try{
+      const t=await ROL.token(); if(!t) throw new Error("La sesión venció: vuelve a entrar.");
+      const r=await fetch(CFG.supabaseUrl.replace(/\/$/,"")+"/rest/v1/laureles_solicitudes",{method:"POST",
+        headers:{"apikey":CFG.supabaseKey,"Authorization":"Bearer "+t,"Content-Type":"application/json","Prefer":"return=representation"},
+        body:JSON.stringify([{lote:n, cliente:cl, notas:nt||null}])});
+      const j=await r.json().catch(()=>null);
+      if(!r.ok) throw new Error((j&&(j.message||j.msg))||("Error "+r.status));
+      const fila=Array.isArray(j)?j[0]:j; if(fila) SOL[n]=fila;
+      velo.classList.remove("on"); pintarFicha(n);
+      avisar("Solicitud de separación del lote "+n+" enviada. Te avisamos cuando la aprueben.", 5000);
+    }catch(e){ err.textContent=e.message; b.disabled=false; b.textContent="Enviar solicitud"; }
+  };
+  setTimeout(()=>{ const i=document.getElementById("sCl"); if(i) i.focus(); },50);
+}
+async function cancelarSolicitud(n,id){
+  try{
+    const t=await ROL.token(); if(!t) throw new Error("La sesión venció: vuelve a entrar.");
+    const r=await fetch(CFG.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/laureles_cancelar_solicitud",{method:"POST",
+      headers:{"apikey":CFG.supabaseKey,"Authorization":"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({p_id:id})});
+    const j=await r.json().catch(()=>null);
+    if(!r.ok) throw new Error((j&&(j.message||j.msg))||("Error "+r.status));
+    SOL[n]=Array.isArray(j)?j[0]:j; pintarFicha(n); avisar("Solicitud cancelada.", 3000);
+  }catch(e){ avisar(e.message, 5000); }
+}
+</script>
+<style>
+.hbtn.ger[data-n],.ptGer[data-n]{position:relative}
+.hbtn.ger[data-n]::after,.ptGer[data-n]::after{content:attr(data-n);position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#C0392B;color:#fff;font:700 11px/18px var(--sans,sans-serif);text-align:center;box-shadow:0 0 0 2px #fff}
+</style>
+<script src="ayuda.js?v=20261210a"></script>
 <script>
 (function(){
   const m=document.getElementById("anlModal");

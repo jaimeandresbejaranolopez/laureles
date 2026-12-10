@@ -59,7 +59,9 @@ const GERENCIA = window.GERENCIA = (()=>{
       if(x.verificado) a.push({c:x.verificado_en, h:'Pago verificado '+cop(x.valor), m:'Verificó: <b>'+esc(x.verificado_por||"")+'</b>'}); return a; });
     const dc=(D.docs||[]).filter(x=>x.ambito==="lote" && x.lote===n).flatMap(x=>{ const a=[{c:x.creado, h:'Documento cargado: '+esc(x.titulo)+' <span class="mut">('+esc(catTxt("lote",x.categoria))+')</span>', m:'Subió: <b>'+esc(x.subido_por||"sin nombre")+'</b>'}];
       if(x.retirado) a.push({c:x.retirado_en, h:'Documento retirado: '+esc(x.titulo)+(x.retirado_motivo?' · '+esc(x.retirado_motivo):''), m:'Retiró: <b>'+esc(x.retirado_por||"sin nombre")+'</b>'}); return a; });
-    const t=mv.concat(pl,pg,dc).filter(x=>x.c).sort((a,b)=>String(b.c).localeCompare(String(a.c)));
+    const sl=(D.sols||[]).filter(x=>x.lote===n).flatMap(x=>{ const a=[{c:x.creado, h:'Solicitud de separación para '+esc(x.cliente), m:'Solicitó: <b>'+esc(x.solicitado_por||"agente")+'</b>'}];
+      if(x.estado!=="pendiente") a.push({c:x.resuelta_en, h:'Solicitud '+esc(x.estado)+(x.motivo?' · '+esc(x.motivo):''), m:({aprobada:"Aprobó",rechazada:"Rechazó",cancelada:"Canceló"}[x.estado]||"")+': <b>'+esc(x.resuelta_por||"")+'</b>'}); return a; });
+    const t=mv.concat(pl,pg,dc,sl).filter(x=>x.c).sort((a,b)=>String(b.c).localeCompare(String(a.c)));
     return '<section class="gzSec"><h3>Historial del lote</h3><p class="gzSub">Todo lo que se puso o se quitó en este lote, con quién lo hizo. No se puede borrar.</p>'+
       (t.length?'<div class="gzLst">'+t.map(x=>'<div><span class="cu">'+fhA(x.c)+'</span><span class="tx">'+x.h+'<br><span class="mut">'+x.m+'</span></span></div>').join("")+'</div>':'<div class="gzMsg" style="padding:14px 0">Sin movimientos registrados.</div>')+'</section>';
   }
@@ -67,7 +69,7 @@ const GERENCIA = window.GERENCIA = (()=>{
   const canalTxt = c => (CANAL[c] && CANAL[c].corto) || "Sin canal";
   const PENDIENTE = /^(por confirmar|por averiguar|en espera|)$/i;
 
-  let raiz=null, tab="resumen", D=null, M=null, filtroC="todos", filtroE="todos", filtroP="todos", canalMes="todos", cargando=false;
+  let raiz=null, tab="resumen", D=null, M=null, filtroC="todos", filtroE="todos", filtroP="todos", canalMes="todos", cargando=false, buscaC="";
 
   /* ------------------------------ datos ------------------------------ */
   async function pedir(ruta, t){
@@ -93,7 +95,7 @@ const GERENCIA = window.GERENCIA = (()=>{
         headers:{"apikey":CFG.supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json"}, body:"{}"});
       const ok = r.ok && (await r.json().catch(()=>false)) === true;
       if(!ok){ D=null; M=null; pintarSinPermiso(); return; }
-      const [lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs] = await Promise.all([
+      const [lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs, sols] = await Promise.all([
         pedir("laureles_lotes?select=lote,estado,actualizado", t),
         pedir("laureles_negocios?select=*&order=creado.desc&limit=3000", t),
         pedir("laureles_planes?select=*", t),
@@ -102,10 +104,11 @@ const GERENCIA = window.GERENCIA = (()=>{
         pedir("laureles_visitantes?select=id,creado,origen,estado_seg&order=creado.desc&limit=5000", t).catch(()=>[]),
         pedir("laureles_visitas?select=id,nombre,lote,fecha,hora,franja,estado,creado&order=fecha.desc&limit=500", t).catch(()=>[]),
         pedir("laureles_prospectos?select=id,lote,nombre,etapa,precio_cop,origen,creado&order=creado.desc&limit=300", t).catch(()=>[]),
-        pedir("laureles_documentos?select=*&order=creado.desc&limit=5000", t).catch(()=>null)
+        pedir("laureles_documentos?select=*&order=creado.desc&limit=5000", t).catch(()=>null),
+        pedir("laureles_solicitudes?select=*&order=creado.desc&limit=500", t).catch(()=>null)
       ]);
-      let fase1=false; try{ await pedir("laureles_recaudos?select=constancia,verificado,recibo_no&limit=1", t); fase1=true; }catch(e){}
-      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs, cuando:new Date(), fase1};
+      const fase1=true;   /* constancias, verificación y recibos: activos en la base desde el 4-dic-2026 */
+      D = {lotes, negocios, planes, recaudos, hist, visitantes, visitas, prospectos, docs, sols:sols||[], cuando:new Date(), fase1};
       modelo(); pintar();
     }catch(e){
       const L=raiz && raiz.querySelector(".gzL");
@@ -217,7 +220,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       const hasta = m => q.filter(x=>x.mes<=m).reduce((s,x)=>s+x.valor,0);
       const venc = hasta(cerrado), mora=Math.max(0, venc-recTot);
       let acum=0, prox=null;
-      for(const x of q){ acum+=x.valor; if(acum>recTot+0.5){ prox={mes:x.mes, valor:Math.min(x.valor, acum-recTot), medio:x.medio, concepto:x.concepto}; break; } }
+      for(const x of q){ acum+=x.valor; if(acum>recTot+0.5){ prox={mes:x.mes, dia:x.dia, valor:Math.min(x.valor, acum-recTot), medio:x.medio, concepto:x.concepto}; break; } }
       const pactado = pl && pl.precio_pactado ? Number(pl.precio_pactado) : null;
       const cliente = (pl && pl.cliente) || (ng && ng.cliente) || "";
       filas.push({n, p, e, canal:(pl&&pl.canal)||(ng&&ng.canal)||null, cliente, agente:ng?ng.agente:"", desde:ng?ng.creado:null,
@@ -397,6 +400,21 @@ const GERENCIA = window.GERENCIA = (()=>{
 .gzMd{position:fixed;inset:0;z-index:78;background:rgba(20,26,18,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .gzMdC{width:min(620px,100%);max-height:100%;background:var(--paper);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 70px rgba(0,0,0,.35)}
 .gzMdB{padding:16px 18px 20px;overflow:auto}
+/* solicitudes de separación */
+.gzSecAlerta{border-color:#C9A86B;box-shadow:0 0 0 3px rgba(201,168,107,.18)}
+.gzSolG{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.gzSol{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.gzSol .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.gzSol .hd b{font-family:var(--serif);font-size:18px;color:var(--forest)}
+.gzSol dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px}.gzSol dt{color:var(--muted)}.gzSol dd{margin:0;text-align:right;font-weight:600}
+.gzSol .nt{margin:8px 0 0;font-size:12.5px;background:var(--surface-2);border-radius:8px;padding:7px 9px}
+.gzSol .ac{margin-top:10px;display:flex;gap:6px;flex-wrap:wrap}
+/* puesta al día */
+.gzPuG{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.gzPu{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.gzPu .t{display:flex;justify-content:space-between;width:100%;font-size:13px}.gzPu .t span{color:var(--muted);font-variant-numeric:tabular-nums}
+.gzPu .b{width:100%;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}.gzPu .b i{display:block;height:100%;background:#1F7A4D;border-radius:4px}
+.gzBusC{font:inherit;font-size:13.5px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);min-width:min(260px,100%)}
+.gzAcc{white-space:nowrap}
 /* armador de la forma de pago */
 .gzArm{display:flex;flex-direction:column;gap:12px;margin-top:12px}
 .gzArmB{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
@@ -751,7 +769,8 @@ const GERENCIA = window.GERENCIA = (()=>{
     raiz.querySelector("#gzCorte").textContent = "Corte: "+D.cuando.toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"});
     const alertas = alertasDe().filter(a=>a.nivel==="rojo").length;
     raiz.querySelectorAll(".gzTabs button").forEach(b=>{ b.classList.toggle("on", b.dataset.t===tab); b.setAttribute("aria-selected", b.dataset.t===tab);
-      if(b.dataset.t==="dia") b.innerHTML='Día a día'+(alertas?'<span class="nb">'+alertas+'</span>':''); });
+      if(b.dataset.t==="dia") b.innerHTML='Día a día'+(alertas?'<span class="nb">'+alertas+'</span>':'');
+      if(b.dataset.t==="resumen"){ const ps=(D.sols||[]).filter(x=>x.estado==="pendiente").length; b.innerHTML='Resumen'+(ps?'<span class="nb" title="Solicitudes de separación por aprobar">'+ps+'</span>':''); } });
     const L=raiz.querySelector(".gzL");
     L.innerHTML='<div class="gzW'+(tab==="tabla"?' ancho':'')+'">'+({resumen:vResumen, tabla:vTabla, cartera:vCartera, meses:vMeses, docs:vDocs, dia:vDia}[tab]||vResumen)()+'</div>';
     enganchar(L);
@@ -759,7 +778,37 @@ const GERENCIA = window.GERENCIA = (()=>{
 
   /* ------------------------------ vistas ------------------------------ */
   function kpi(t, v, d, cls){ return '<div class="'+(cls||"")+'"><small>'+t+'</small><b>'+v+'</b>'+(d?'<span>'+d+'</span>':'')+'</div>'; }
-  function vResumen(){ return seccionMapa()+vResumen0(); }
+  function vResumen(){ return seccionSolicitudes()+seccionMapa()+seccionPuesta()+vResumen0(); }
+  /* solicitudes de separación que mandan los agentes: se aprueban o rechazan aquí */
+  function seccionSolicitudes(){
+    const S2=(D.sols||[]), pend=S2.filter(x=>x.estado==="pendiente"), hechas=S2.filter(x=>x.estado!=="pendiente").slice(0,8);
+    if(!pend.length && !hechas.length) return "";
+    const estadoLote=n=>{ const r=filaDe(n); return r?r.e:"disponible"; };
+    const tarjeta=x=>{ const pr=(proyLotes().polys.find(o=>o.n===x.lote)||{}).p, pv=pr?precio(pr,4):0, e=estadoLote(x.lote);
+      return '<div class="gzSol"><div class="hd"><b>Lote '+x.lote+'</b><span class="gzChip '+(e==="disponible"?"disp":"ven")+'">'+(e==="disponible"?"Disponible":estadoTxt(e)+": ya no se puede")+'</span></div>'+
+        '<dl><dt>Cliente</dt><dd>'+esc(x.cliente)+'</dd><dt>Agente</dt><dd>'+esc(x.solicitado_por||"—")+(x.canal&&CANAL[x.canal]?' · '+esc(CANAL[x.canal].corto):'')+'</dd>'+
+        '<dt>Enviada</dt><dd>'+fhA(x.creado)+'</dd>'+(pv?'<dt>Precio vigente</dt><dd>'+cop(pv)+'</dd>':'')+'</dl>'+
+        (x.notas?'<p class="nt">'+esc(x.notas)+'</p>':'')+
+        '<div class="ac"><button class="gzMini" data-sapr="'+x.id+'"'+(e!=="disponible"?' disabled':'')+'>Aprobar y separar</button> <button class="gzMini sec" data-srech="'+x.id+'">Rechazar</button></div></div>'; };
+    const fila=x=>'<div><span class="cu">'+fhA(x.resuelta_en||x.creado)+'</span><span class="tx"><b>Lote '+x.lote+'</b> · '+esc(x.cliente)+' · '+esc(x.solicitado_por||"")+'<br><span class="mut">'+
+      ({aprobada:"Aprobó",rechazada:"Rechazó",cancelada:"Canceló"}[x.estado]||x.estado)+': <b>'+esc(x.resuelta_por||"")+'</b>'+(x.motivo?' · '+esc(x.motivo):'')+'</span></span></div>';
+    return '<section class="gzSec'+(pend.length?' gzSecAlerta':'')+'"><h3>Solicitudes de separación'+(pend.length?' · '+pend.length+' por aprobar':'')+'</h3>'+
+      '<p class="gzSub">Las envían los agentes desde la ficha del lote. Al aprobar, el lote queda <b>separado</b> a nombre del agente y del cliente, y queda firmado con tu nombre.</p>'+
+      (pend.length?'<div class="gzSolG">'+pend.map(tarjeta).join("")+'</div>':'<div class="gzMsg" style="padding:10px 0">No hay solicitudes por aprobar.</div>')+
+      (hechas.length?'<details class="gzMas"><summary>Últimas resueltas ('+hechas.length+')</summary><div class="gzLst">'+hechas.map(fila).join("")+'</div></details>':'')+'</section>';
+  }
+  /* qué tan completa está la información de los negocios */
+  function seccionPuesta(){
+    const F=M.filas, n=F.length; if(!n) return "";
+    const c={precio:F.filter(r=>r.pactado).length, plan:F.filter(r=>r.q.length).length, pagos:F.filter(r=>r.rs.length).length,
+             contrato: docsOk()?F.filter(r=>docsDe("lote",r.n,"contrato").length).length:0, aldia:F.filter(r=>r.q.length && r.mora===0).length};
+    const barra=(t,k,filtro,txt)=>{ const pc=Math.round(k/n*100);
+      return '<div class="gzPu"><div class="t"><b>'+t+'</b><span>'+k+' de '+n+'</span></div><div class="b"><i style="width:'+pc+'%"></i></div>'+
+        (k<n?'<button class="gzMini sec" data-ir="'+filtro+'">Ver los '+(n-k)+' '+txt+'</button>':'<span class="gzChip okc">Completo</span>')+'</div>'; };
+    return '<section class="gzSec"><h3>Puesta al día de la cartera</h3><p class="gzSub">Qué tan completa está la información de los '+n+' negocios. Entre más completa, más confiables son la mora, las proyecciones y los informes.</p>'+
+      '<div class="gzPuG">'+barra("Con precio pactado",c.precio,"sinprecio","sin precio")+barra("Con forma de pago",c.plan,"sin","sin forma de pago")+
+        barra("Con pagos registrados",c.pagos,"sinpagos","sin pagos")+(docsOk()?barra("Con contrato cargado",c.contrato,"sincontrato","sin contrato"):"")+'</div></section>';
+  }
   function vResumen0(){
     const T=M.T, tot=86, comp=T.sep+T.ven;
     const et=ETAPAS.find(e=>e.n===S.etapa)||ETAPAS[0], inv=T.inv.find(x=>x.et.n===et.n);
@@ -811,12 +860,15 @@ const GERENCIA = window.GERENCIA = (()=>{
 
   function vCartera(){
     let f=M.filas.filter(r=>(filtroC==="todos"||(r.canal||"sin")===filtroC) && (filtroE==="todos"||r.e===filtroE) &&
-      (filtroP==="todos" || (filtroP==="sin" && !r.q.length) || (filtroP==="mora" && r.mora>0) || (filtroP==="mes" && r.prox && r.prox.mes<=M.hoyM)));
+      (filtroP==="todos" || (filtroP==="sin" && !r.q.length) || (filtroP==="mora" && r.mora>0) || (filtroP==="mes" && r.prox && r.prox.mes<=M.hoyM) ||
+       (filtroP==="sinprecio" && !r.pactado) || (filtroP==="sincontrato" && docsOk() && !docsDe("lote",r.n,"contrato").length) || (filtroP==="sinpagos" && !r.rs.length)) &&
+      (!buscaC || String(r.n)===buscaC.trim() || sinTilde(r.cliente).includes(sinTilde(buscaC))));
     const chips=(nom, val, ops)=>'<span class="lab">'+nom+'</span>'+ops.map(o=>'<button data-'+val+'="'+o[0]+'" class="'+(({c:filtroC,e:filtroE,p:filtroP})[val]===o[0]?"on":"")+'">'+o[1]+'</button>').join("");
     let h='<section class="gzSec"><h3>Cartera y pagos</h3><p class="gzSub">Toca un lote para registrar o corregir su precio pactado, la forma de pago y los pagos recibidos.</p>'+
       '<div class="gzF">'+chips("Canal","c",[["todos","Todos"],["fajardo",CANAL.fajardo.corto],["c21","Century 21"]])+'</div>'+
       '<div class="gzF">'+chips("Estado","e",[["todos","Todos"],["vendido","Vendidos"],["separado","Separados"]])+'<span style="width:10px"></span>'+
-        chips("Ver","p",[["todos","Todo"],["mora","En mora"],["mes","Pagan este mes"],["sin","Sin forma de pago"]])+'</div>'+
+        chips("Ver","p",[["todos","Todo"],["mora","En mora"],["mes","Pagan este mes"],["sin","Sin forma de pago"],["sinprecio","Sin precio"],["sinpagos","Sin pagos registrados"],["sincontrato","Sin contrato"]])+'</div>'+
+      '<div class="gzF"><input id="gzBusC" type="search" class="gzBusC" placeholder="Buscar lote o cliente" value="'+esc(buscaC)+'" aria-label="Buscar lote o cliente"></div>'+
       '<div class="gzTb"><table class="ancha"><thead><tr><th>Lote</th><th>Estado</th><th>Cliente</th><th>Forma de pago</th><th class="n">Pactado</th><th class="n">Recaudado</th><th class="n">Saldo</th><th>Próximo pago</th></tr></thead><tbody>';
     let sp=0, sr=0, ss=0;
     f.forEach(r=>{
@@ -894,6 +946,7 @@ const GERENCIA = window.GERENCIA = (()=>{
       const sinCon=M.filas.filter(r=>r.e==="vendido" && !docsDe("lote",r.n,"contrato").length);
       if(sinCon.length) A.push({nivel:"info", t:sinCon.length+" lotes vendidos sin contrato cargado: "+sinCon.map(r=>r.n).join(", ")+"."});
     }
+    (D.sols||[]).filter(x=>x.estado==="pendiente").forEach(x=>A.push({nivel:"amar", lote:x.lote, t:"Solicitud de separación del lote "+x.lote+" para "+x.cliente+" ("+(x.solicitado_por||"agente")+"): por aprobar en Resumen.", v:0}));
     const sinPlan=M.filas.filter(r=>!r.q.length);
     if(sinPlan.length) A.push({nivel:"amar", t:sinPlan.length+" negocios sin forma de pago registrada: lotes "+sinPlan.map(r=>r.n).join(", ")+"."});
     const sinCli=M.filas.filter(r=>r.clientePend);
@@ -901,6 +954,39 @@ const GERENCIA = window.GERENCIA = (()=>{
     M.filas.filter(r=>r.e==="separado" && r.desde && dias(r.desde)>30).forEach(r=>A.push({nivel:"info", lote:r.n, t:"Lote "+r.n+" lleva "+dias(r.desde)+" días separado sin pasar a vendido.", v:0}));
     if(M.T.huerfanos.length) A.push({nivel:"info", t:"Hay forma de pago registrada en lotes que hoy están disponibles (liberados): "+M.T.huerfanos.join(", ")+". No se suman en el tablero."});
     return A;
+  }
+  /* cuotas pendientes: las vencidas se agrupan por lote; las próximas se listan una por una */
+  function agendaCobros(diasAdelante){
+    const hoy=new Date(); hoy.setHours(0,0,0,0); const lim=new Date(hoy.getTime()+diasAdelante*864e5);
+    const venceEl=(m,d)=>{ const [a,b]=m.split("-").map(Number); const ult=new Date(a,b,0).getDate(); return new Date(a,b-1,Math.min(d||ult,ult)); };
+    const items=[];
+    M.filas.forEach(r=>{ if(!r.q.length) return;
+      let acum=0, venc=[];
+      for(const x of r.q){ const antes=acum; acum+=x.valor; const pend=Math.min(x.valor, Math.max(0, acum-Math.max(r.recTot,antes))); if(pend<=0.5) continue;
+        const f=venceEl(x.mes,x.dia); if(f<hoy) venc.push({x,f,pend}); else if(f<=lim) items.push({n:r.n, r, f, valor:pend, concepto:x.concepto, dia:x.dia, mes:x.mes, vencido:false}); }
+      if(venc.length){ const tot=venc.reduce((s2,v)=>s2+v.pend,0); items.push({n:r.n, r, f:venc[0].f, valor:tot, concepto:venc.length===1?venc[0].x.concepto:venc.length+" cuotas vencidas", dia:venc[0].x.dia, mes:venc[0].x.mes, vencido:true, nv:venc.length}); }
+    });
+    return items.sort((a,b)=>(b.vencido-a.vencido) || (a.f-b.f));
+  }
+  function recordatorio(it){
+    const fechaTxt=(it.dia?it.dia+" de ":"")+mesNombre(it.mes);
+    return it.vencido
+      ? "Hola"+(it.r.cliente?" "+it.r.cliente.split(" ")[0]:"")+", te saluda Laureles Campestre. Según nuestros registros, está pendiente "+(it.nv>1?"un saldo de "+cop(Math.round(it.valor))+" del lote "+it.n+" ("+it.nv+" cuotas, la primera de "+fechaTxt+")":"el pago de "+cop(Math.round(it.valor))+" del lote "+it.n+" ("+(it.concepto?it.concepto.toLowerCase()+", ":"")+fechaTxt+")")+". Si ya lo hiciste, envíanos el soporte para registrarlo. ¡Gracias!"
+      : "Hola"+(it.r.cliente?" "+it.r.cliente.split(" ")[0]:"")+", te saluda Laureles Campestre. Te recordamos el pago de "+cop(Math.round(it.valor))+" del lote "+it.n+(it.concepto?" ("+it.concepto.toLowerCase()+")":"")+", con fecha "+fechaTxt+". Cuando lo hagas, envíanos el soporte para registrarlo. ¡Gracias!";
+  }
+  function seccionAgenda(){
+    const its=agendaCobros(45), hoy=new Date(); hoy.setHours(0,0,0,0);
+    const venc=its.filter(x=>x.vencido), prox=its.filter(x=>!x.vencido);
+    const estado=it=>{ const d=Math.round((it.f-hoy)/864e5); return it.vencido?'<span class="gzChip mora">Vencido hace '+(-d)+(d===-1?' día':' días')+'</span>':(d===0?'<span class="gzChip al">Hoy</span>':'<span class="gzChip '+(d<=7?'al':'disp')+'">En '+d+(d===1?' día':' días')+'</span>'); };
+    const fila=(it,i)=>'<tr><td><b>'+it.n+'</b></td><td>'+esc(it.r.cliente||"—")+'<div class="mut">'+esc(it.concepto)+'</div></td><td>'+(it.dia?it.dia+' ':'')+mesLargo(it.mes)+'</td><td class="n">'+cop(Math.round(it.valor))+'</td><td>'+estado(it)+'</td>'+
+      '<td class="gzAcc"><button class="gzMini sec" data-recor="'+i+'">Copiar recordatorio</button> <button class="gzMini" data-lote="'+it.n+'">Registrar pago</button></td></tr>';
+    agendaCobros.ult=its;
+    return '<section class="gzSec"><h3>Agenda de cobros</h3><p class="gzSub">Lo vencido y lo que vence en los próximos 45 días, según las formas de pago registradas y los pagos recibidos. “Copiar recordatorio” deja listo un mensaje para enviarle al cliente.</p>'+
+      '<div class="gzK" style="margin-bottom:12px">'+kpi("Vencido", cop(Math.round(venc.reduce((s2,x)=>s2+x.valor,0))), venc.length+(venc.length===1?" lote":" lotes")+" con pagos atrasados", venc.length?"mal":"")+
+        kpi("Próximos 45 días", cop(Math.round(prox.reduce((s2,x)=>s2+x.valor,0))), prox.length+(prox.length===1?" pago programado":" pagos programados"))+'</div>'+
+      (its.length?'<div class="gzTb"><table class="media"><thead><tr><th>Lote</th><th>Cliente</th><th>Fecha</th><th class="n">Valor</th><th>Estado</th><th></th></tr></thead><tbody>'+its.map(fila).join("")+'</tbody></table></div>'
+        :'<div class="gzMsg" style="padding:14px 0">No hay pagos vencidos ni programados en los próximos 45 días.</div>')+
+      (M.filas.some(r=>!r.q.length)?'<p class="gzSub" style="margin:10px 0 0">'+M.filas.filter(r=>!r.q.length).length+' negocios no tienen forma de pago registrada y no aparecen aquí.</p>':'')+'</section>';
   }
   function vDia(){
     const A=alertasDe(), hoy=new Date(); hoy.setHours(0,0,0,0);
@@ -913,6 +999,7 @@ const GERENCIA = window.GERENCIA = (()=>{
     let h='<section class="gzSec"><h3>Alertas</h3><p class="gzSub">Lo que pide atención hoy, de lo más urgente a lo informativo.</p>'+
       (A.length?'<div class="gzLst">'+A.sort((a,b)=>({rojo:0,amar:1,info:2}[a.nivel]-{rojo:0,amar:1,info:2}[b.nivel])).map(a=>'<div'+(a.lote?' class="clic" data-lote="'+a.lote+'" style="cursor:pointer"':'')+'><span class="cu">'+ico[a.nivel]+'</span><span class="tx">'+esc(a.t)+'</span></div>').join("")+'</div>'
         :'<div class="gzMsg" style="padding:14px 0">Sin alertas.</div>')+'</section>';
+    h+=seccionAgenda();
     h+='<div class="gzK">'+kpi("Registros web hoy", regHoy, "Personas que dejaron sus datos en la página")+kpi("Últimos 7 días", reg(7), "Registros web")+kpi("Últimos 30 días", reg(30), "Registros web")+
       kpi("Visitas próximas", vis.length, "Agendadas desde hoy")+'</div>';
     h+='<div class="gzG2"><section class="gzSec"><h3>Movimientos de lotes · 30 días</h3><p class="gzSub">Cada venta puesta o quitada, con quién lo hizo y cuándo.</p>'+
@@ -937,6 +1024,22 @@ const GERENCIA = window.GERENCIA = (()=>{
     L.querySelectorAll("[data-lote]").forEach(el=>el.onclick=()=>editor(+el.dataset.lote));
     engancharDocs(L, null);
     engancharMapa(L);
+    L.querySelectorAll("[data-sapr]").forEach(b=>b.onclick=async()=>{ const x=(D.sols||[]).find(z=>z.id===+b.dataset.sapr); if(!x) return;
+      if(!confirmar("¿Apruebas la separación del lote "+x.lote+" para "+x.cliente+", a nombre de "+(x.solicitado_por||"el agente")+"?")) return;
+      b.disabled=true; b.textContent="Aprobando…";
+      try{ await escribir("rpc/laureles_resolver_solicitud","POST",{p_id:x.id, p_aprobar:true}); avisar("Lote "+x.lote+" separado para "+x.cliente+".", 4000); await cargar(); }
+      catch(e){ b.disabled=false; b.textContent="Aprobar y separar"; avisar(e.message, 6000); } });
+    L.querySelectorAll("[data-srech]").forEach(b=>b.onclick=()=>{ const ac=b.parentElement;
+      ac.innerHTML='<input placeholder="Motivo del rechazo" style="font:inherit;font-size:12.5px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;min-width:200px"> <button class="gzMini">Rechazar</button>';
+      const inp=ac.querySelector("input"), ok=ac.querySelector("button"); inp.focus();
+      ok.onclick=async()=>{ const mot=inp.value.trim(); if(mot.length<4){ inp.style.borderColor="#A3543F"; inp.placeholder="Escribe el motivo"; return; }
+        ok.disabled=true;
+        try{ await escribir("rpc/laureles_resolver_solicitud","POST",{p_id:+b.dataset.srech, p_aprobar:false, p_motivo:mot}); avisar("Solicitud rechazada.", 3000); await cargar(); }
+        catch(e){ ok.disabled=false; avisar(e.message, 6000); } }; });
+    L.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>{ filtroP=b.dataset.ir; filtroC="todos"; filtroE="todos"; buscaC=""; tab="cartera"; pintar(); L.scrollTop=0; });
+    const bc=L.querySelector("#gzBusC"); if(bc){ let t0; bc.oninput=()=>{ clearTimeout(t0); t0=setTimeout(()=>{ buscaC=bc.value; const pos=bc.selectionStart; pintar(); const nb=raiz.querySelector("#gzBusC"); if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(e){} } }, 250); }; }
+    L.querySelectorAll("[data-recor]").forEach(b=>b.onclick=async()=>{ const it=(agendaCobros.ult||[])[+b.dataset.recor]; if(!it) return; const t=recordatorio(it);
+      try{ await navigator.clipboard.writeText(t); avisar("Recordatorio del lote "+it.n+" copiado: pégalo en WhatsApp.", 3500); }catch(e){ window.prompt("Copia el recordatorio:", t); } });
     L.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ filtroC=b.dataset.c; pintar(); });
     L.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{ filtroE=b.dataset.e; pintar(); });
     L.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{ filtroP=b.dataset.p; pintar(); });
