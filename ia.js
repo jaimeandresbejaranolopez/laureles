@@ -183,6 +183,9 @@ function validar(cfg, f){
                   "“"+b.nombre+"” is not by the road; parking goes at the front."));
   });
   const area = b=>(b.u1-b.u0)*(b.v1-b.v0);
+  if(!bl.some(b=>b.clase==="porche" && /carport|parq|garaje|garage/i.test(b.nombre)))
+    adv.push(tt("La propuesta no trae garaje doble al frente; la norma de la PH lo pide junto al acceso.",
+                "No double carport at the front; the community rules require it next to the entrance."));
   /* ---- los espacios de la planta esquemática: cada uno dentro de un bloque
      muro de su nivel; se recortan a él; se avisa de traslapes, de lo que
      quedó sin asignar y de medidas por debajo del mínimo ---- */
@@ -213,6 +216,9 @@ function validar(cfg, f){
       adv.push(tt("«"+e.nombre+"» mide "+dec1(w)+" × "+dec1(h)+" m, por debajo del mínimo ("+dec1(mn[0])+" × "+dec1(mn[1])+").",
                   "“"+e.nombre+"” is "+dec1(w)+" × "+dec1(h)+" m, under the minimum ("+dec1(mn[0])+" × "+dec1(mn[1])+")."));
     esp.push({nombre:String(e.nombre||tipo).slice(0,32), tipo, u0,v0,u1,v1, nivel, bloque:mejor.nombre, area:w*h});
+    if((tipo==="sala"||tipo==="comedor") && nivel===1 && (v0+v1)/2 < D*0.4)
+      adv.push(tt("«"+e.nombre+"» quedó hacia la vía; la zona social y la fachada principal van hacia el fondo del lote.",
+                  "“"+e.nombre+"” faces the road; the living area and main facade go to the back of the lot."));
   });
   /* traslapes entre espacios del mismo nivel */
   for(let i=0;i<esp.length;i++) for(let j=i+1;j<esp.length;j++){
@@ -493,6 +499,9 @@ async function enviar(){
   try{
     const j = await pedir(txt);
     const cfg = j.config || {};
+    if(Array.isArray(j.corregido) && j.corregido.length)
+      cfg.advertencias = [tt("Se corrigió la zonificación de la PH (piscina y zona social al fondo, garaje doble al frente).",
+                             "Zoning fixed to the community rules (pool and living area at the back, double carport at the front).")].concat(cfg.advertencias||[]);
     const f = fichaReal(lote);
     const val = validar(cfg, f);
     if(!val.bloques.length) throw new Error(tt("La respuesta no trajo bloques válidos.","The answer had no valid blocks."));

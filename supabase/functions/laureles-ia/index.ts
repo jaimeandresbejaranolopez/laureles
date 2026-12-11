@@ -98,7 +98,7 @@ REGLAS DEL PROYECTO (no negociables)
 - PISO INFERIOR (nivel -1): sólo si permite_piso_inferior es true (el lote arranca en pendiente y el análisis ya lo implanta en dos niveles escalonados ladera abajo, con la cota del piso inferior en cota_piso_inferior_msnm). Va semienterrado contra la ladera, debajo de bloques de nivel 1 (la cubierta del piso inferior es la terraza o el piso de arriba), mirando hacia el lado que baja y hacia la vista, con su fachada en piedra y vidrio. Alto 3,00 m. Sólo clase "muro". Si permite_piso_inferior es false, NO uses nivel -1 nunca.
 - Los bloques de un mismo nivel no se traslapan.
 - Piscina: si la piden, un rectángulo clase "piscina" entre 3×7 y 5×12 m, separada al menos 1,5 m de cualquier muro, con un "deck" alrededor si cabe.
-- ZONIFICACIÓN OBLIGATORIA: hacia la vía (v entre 0 y unos 6 m) van SOLAMENTE el carport/parqueadero y el acceso. La casa se desarrolla hacia el fondo. La piscina, el deck, las terrazas, el jacuzzi, la cabaña y la zona social van en la franja del fondo (v mayor que Dc/2), lo más lejos posible de la vía y mirando a la vista. Nunca pongas piscina, deck ni zona social en la mitad delantera de la envolvente.
+- ZONIFICACIÓN OBLIGATORIA (norma de la PH): el antejardín de 10 m (ya descontado, antes de v=0) es la franja de llegada, donde van la entrada principal y el acceso vehicular al garaje. Inmediatamente después, al frente de la envolvente (v entre 0 y unos 7 m), van el GARAJE DOBLE —un bloque "porche" llamado "carport", para dos carros, de al menos 6,0 × 6,0 m, junto al acceso— y el hall de entrada. La piscina, el deck, las terrazas, el jacuzzi, la zona social y la FACHADA PRINCIPAL de vidrio miran SIEMPRE hacia el fondo del lote (v mayor que Dc/2), nunca hacia la vía. La fachada que da a la vía es la más cerrada: carport, acceso, servicios. Nunca pongas piscina, deck, sala ni comedor en la mitad delantera de la envolvente. Si el cliente pide la piscina adelante, explícale que la norma de Laureles la pone atrás.
 - Si el programa no cabe en un piso dentro de la envolvente y el lote permite piso inferior, lleva alcobas secundarias, estudio o zona de juegos al nivel -1 (el 30 % cuenta la suma de los niveles). Si no lo permite, recorta y di exactamente qué recortaste y por qué. Si el cliente pide un segundo piso, explícale que la norma de Laureles no lo permite y ofrécele doble altura o piso inferior (si el lote lo permite).
 - Máximo 14 bloques. Prefiere pocas piezas claras a muchas pequeñas.
 
@@ -119,7 +119,7 @@ PLANTA ESQUEMÁTICA (obligatoria): además de los bloques, reparte los ESPACIOS 
 - Un espacio nunca sale de su bloque ni cruza a otro bloque; cada espacio lleva el nivel de su bloque. El piso inferior (nivel -1) se reparte igual dentro de sus bloques.
 - Los rótulos van numerados cuando se repiten (Alcoba 2, Alcoba 3, Baño 2).
 - Si lo pedido no cabe en el 30 %, propón la mejor versión que sí cabe, di exactamente cuántos m² sobran y marca cabe=false.
-- Orientación: usa los rumbos que te doy. La vista principal del lote es hacia "${f.vista_hacia}". Pon la zona social y las alcobas principales mirando a esa vista cuando el cliente no diga otra cosa; el sol de la tarde entra por el occidente (4°28' N: el sol pasa casi por el cenit, las fachadas norte y sur reciben poco sol directo).
+- Orientación: usa los rumbos que te doy. La vista principal del lote es hacia "${f.vista_hacia}". La zona social, la piscina y la fachada principal van hacia el fondo del lote; si la vista queda hacia un costado, aprovéchala con ventanales laterales, sin mover la piscina ni la fachada principal hacia la vía. El sol de la tarde entra por el occidente (4°28' N: el sol pasa casi por el cenit, las fachadas norte y sur reciben poco sol directo).
 - Responde en el idioma del mensaje del cliente. Tutea. Sé concreto y con números; sin adornos.
 
 DATOS REALES DEL LOTE
@@ -198,7 +198,7 @@ Reglas:
 - Respeta lo que pidió el cliente; no le cambies nada de lo que dijo. Completa lo que falte con lo típico de una casa campestre de Laureles y dilo como propuesta ("propongo…").
 - Programa: alcobas (cuál es la principal, con baño y vestier), baños, sala, comedor, cocina, estudio si aplica, ropas, carport (cuántos carros), terraza, piscina o no.
 - Prioridades: hacia dónde mira la zona social (la vista del lote es hacia "${ficha.vista_hacia}"), privacidad de las alcobas, relación con el jardín.
-- Norma de Laureles: un solo piso hacia arriba, máximo 6,00 m con parapeto; el volumen social puede ir en doble altura; ${ficha.permite_piso_inferior ? "este lote SÍ admite un piso inferior semienterrado ladera abajo" : "este lote NO admite piso inferior"}; nunca segundo piso. Fachadas en concreto a la vista, vidrio con acero negro, piedra del río y carport en pérgola de madera.
+- Norma de Laureles: un solo piso hacia arriba, máximo 6,00 m con parapeto; el volumen social puede ir en doble altura; ${ficha.permite_piso_inferior ? "este lote SÍ admite un piso inferior semienterrado ladera abajo" : "este lote NO admite piso inferior"}; nunca segundo piso. La entrada principal y el garaje doble van al frente, sobre el antejardín; la piscina, la zona social y la fachada principal miran al fondo del lote, nunca a la vía. Fachadas en concreto a la vista, vidrio con acero negro, piedra del río y carport en pérgola de madera.
 - Tamaño: el lote tiene ${ficha.area_util_m2} m² útiles y permite hasta ${ficha.construible_30pct_m2} m² construidos; la casa cabe en una envolvente de ${(ficha.envolvente_m && ficha.envolvente_m.L) || "NO_DISPONIBLE"} × ${(ficha.envolvente_m && ficha.envolvente_m.Dc) || "NO_DISPONIBLE"} m. Da un área total aproximada que quepa.
 - No inventes datos del cliente (nombres, número de hijos, presupuesto) que no estén en la idea.
 - Escribe en el idioma de la idea, como lo escribiría el asesor, en un solo párrafo de 70 a 130 palabras. Sin títulos, sin viñetas, sin comillas. Responde solo con el texto del encargo.`;
@@ -267,6 +267,44 @@ Reglas:
     await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: "red: " + String(e).slice(0, 300) });
     return json({ error: "No se pudo llegar a la API de Anthropic." }, 502);
   }
+  /* --- revisión de la zonificación de la PH: si la propuesta pone la
+     piscina, el deck o la sala hacia la vía, o el garaje lejos de ella, se le
+     pide UNA vez que lo corrija; se queda con la versión que menos falle. --- */
+  const Dc = +(ficha?.envolvente_m?.Dc) || 28.4;
+  const problemas = (cfg: any): string[] => {
+    const out: string[] = [];
+    for (const bl of (cfg?.bloques || [])) {
+      const v0 = Math.min(+bl.v0, +bl.v1), v1 = Math.max(+bl.v0, +bl.v1), vc = (v0 + v1) / 2;
+      if ((bl.clase === "piscina" || bl.clase === "deck") && vc < Dc / 2)
+        out.push(`«${bl.nombre}» quedó hacia la vía (centro en v=${vc.toFixed(1)} m): va en la mitad del fondo, con v mayor que ${(Dc / 2).toFixed(1)} m.`);
+      if (bl.clase === "porche" && /carport|garaj|parq/i.test(String(bl.nombre || "")) && v0 > 8)
+        out.push(`«${bl.nombre}» no está al frente (empieza en v=${v0.toFixed(1)} m): el garaje doble va junto al antejardín, desde v=0.`);
+    }
+    for (const e of (cfg?.espacios || [])) {
+      const vc = (+e.v0 + +e.v1) / 2;
+      if ((e.tipo === "sala" || e.tipo === "comedor") && (e.nivel ?? 1) === 1 && vc < Dc * 0.4)
+        out.push(`«${e.nombre}» quedó hacia la vía: la zona social y la fachada principal miran al fondo del lote.`);
+    }
+    return out;
+  };
+  let corregido: string[] = [];
+  if (tu) {
+    const pr = problemas(tu.input);
+    if (pr.length) {
+      try {
+        const m3 = msgs.concat([
+          { role: "assistant", content: [{ type: "tool_use", id: tu.id, name: tu.name, input: tu.input }] },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: tu.id, content: "No cumple la norma de Laureles: " + pr.join(" ") + " Corrige la propuesta y entrégala otra vez con configurar_casa." }] },
+        ]);
+        const { r, j } = await llamar(m3);
+        if (r.ok) {
+          ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0;
+          const t2 = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa");
+          if (t2 && problemas(t2.input).length < pr.length) { tu = t2; corregido = pr; }
+        }
+      } catch (_e) { /* se queda la primera versión; el sitio avisa */ }
+    }
+  }
   if (!tu) {
     await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: false, error: "sin tool_use" });
     return json({ error: "La respuesta no trajo una configuración. Intenta de nuevo con otras palabras." }, 502);
@@ -275,6 +313,7 @@ Reglas:
 
   return json({
     config: tu.input,
+    corregido,
     modelo: MODELO,
     ms: Date.now() - t0,
     uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA, mes: (nMes ?? 0) + 1, cupo_mes: CUPO_MES, tokens_entrada: ent, tokens_salida: sal },

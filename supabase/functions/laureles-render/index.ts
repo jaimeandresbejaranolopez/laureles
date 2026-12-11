@@ -52,7 +52,8 @@ ARCHITECTURAL CODE OF LAURELES CAMPESTRE (mandatory, identical in every image):
 - Carport: flat pergola of wood slats on black steel posts at the front, next to the access, over concrete-grass pavers.
 - Access: a straight path of large concrete slabs with grass joints from the street to the glass volume.
 - Landscape: lush tropical gardens (heliconias, elephant ears, bromeliads, agaves, palms), boulders, lawn, yellow and pink guayacán trees, coffee plants and guadua bamboo; hedges instead of fences.
-- Pool, if present: rectangular, at the back towards the view, infinity edge, river-stone retaining wall, wooden deck.
+- Zoning: the front garden next to the road holds only the main entrance path and the driveway to the double carport. The pool, the terraces and the main glazed facade always face the BACK of the lot, away from the road; the facade towards the road is the most closed one.
+- Pool, if present: rectangular, at the back of the lot (never between the house and the road), infinity edge, river-stone retaining wall, wooden deck.
 - Slopes: river-stone retaining walls and stone stairs.
 - Colors: concrete grey, river stone, black steel, honey wood, deep greens. NO white boxes, NO clay roof tiles, NO pitched roofs, NO ceramic cladding, NO bright colors, NO arches, NO classical columns, NO balusters.
 - Light: late afternoon golden light (16:30), long soft shadows, warm interior light through the glass, the Cordillera Central mountains in the background.
