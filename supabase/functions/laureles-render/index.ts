@@ -67,7 +67,11 @@ function promptRender(f: any, extra: string): string {
     c.carport ? "The low flat slab at the front is the wood-slat pergola carport." : "",
     c.piscina ? "The blue rectangle is the pool." : "",
   ].filter(Boolean).join(" ");
+  /* la escala del lote: el render tendía a poner la casa en un lote pequeño */
+  const area = +f?.area_util_m2 || 0, fr = +f?.frente_m || 0, fo = +f?.fondo_m || 0, huella = +c.huella_m2 || 0;
+  const escala = area ? `SCALE OF THE LAND (real measurements, keep them): the lot is about ${Math.round(fr)} m wide along the road and ${Math.round(fo)} m deep, ${Math.round(area).toLocaleString("en")} m² of usable land${huella ? `, and the house covers only about ${Math.round(huella)} m², roughly ${Math.max(1, Math.round(100 * huella / area))} % of the lot` : ""}. The house must look small within a large open lot: wide lawn and gardens on both sides and a long stretch of open land behind it, reaching far towards the back of the lot. Do NOT shrink the lot, do NOT crop it around the house, do NOT put hedges, walls or neighbouring houses close around the house. Keep the 10 m front garden between the road and the house. Neighbouring lots are open countryside.` : "";
   return `Turn this 3D massing image into a photorealistic architectural rendering, keeping EXACTLY the same camera, the same position, proportions, number of storeys and footprint of every volume, the pool and the deck. Do not add, move or remove buildings. No text, no logos, no people in the foreground. Setting: the Colombian coffee region (Eje Cafetero, Quindío). ${vista} ${casa}
+${escala}
 ${ESTILO_LAURELES}
 ${extra ? "Client wishes (only where they do not contradict the architectural code above): " + extra : ""}`.trim();
 }

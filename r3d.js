@@ -1439,10 +1439,13 @@ void main(){gl_FragColor=vec4(C.rgb*sh,C.a);}`;
     },
     quitarCasa(){ loteCasa=null; malloSolido(); if(domo)mallaSolar(); pedir(); },
     /* encuadre sobre la casa (centro de la envolvente), para el render */
-    enfocarCasa(n,d,e){
+    enfocarCasa(n,d,e,haciaLote){
       const A=(typeof IMPL!=="undefined")?IMPL[String(n)]:null; const K=A&&A.k; if(!K||!K.o) return false;
       const L=K.L, D=K.Dc||K.A||28.4;
-      const c=[K.o[0]+K.ux[0]*L/2+K.uv[0]*D/2, K.o[1]+K.ux[1]*L/2+K.uv[1]*D/2];
+      let c=[K.o[0]+K.ux[0]*L/2+K.uv[0]*D/2, K.o[1]+K.ux[1]*L/2+K.uv[1]*D/2];
+      /* para el render: el foco se corre hacia el centro del lote, para que el
+         lote entero (no sólo la casa) quede en el cuadro y se lea su tamaño */
+      if(haciaLote){ const Lt=DATA.lotes.find(x=>x.n===n); if(Lt&&Lt.c){ const q=PX(Lt.c); c=[c[0]+(q[0]-c[0])*haciaLote, c[1]+(q[1]-c[1])*haciaLote]; } }
       panX=c[0]-CX; panY=-(c[1]-CY);
       { const z=alturaEn(c[0],c[1]); cotaFoco = isNaN(z) ? (K.z!=null?K.z:null) : z; }
       dist=(d||70)*lente(); elv=(e!=null)?e:0.40;

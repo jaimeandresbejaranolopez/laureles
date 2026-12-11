@@ -756,7 +756,22 @@ ponerTamano(TAM_CASA);          /* deja 'k' en el tamaño guardado desde el arra
 function casaIA(n){
   const C = window.__CASA_IA;
   if(!C || String(C.lote)!==String(n) || !Array.isArray(C.reales) || !C.reales.length) return null;
+  /* sólo entra al análisis y al PDF la propuesta que el asesor incluyó con
+     «Incluir en el análisis del lote» (ia.js); las demás se quedan en el 3D */
+  if(!C.en_analisis) return null;
   return C;
+}
+const escIA = s=>String(s==null?"":s).replace(/[<>&"]/g, c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
+/* lo que pidió el cliente: sus mensajes y la última respuesta del configurador */
+function pedidoIAhtml(n){
+  const C=casaIA(n); if(!C) return "";
+  const conv=(C.conversacion||[]).slice(-8);
+  const pide=conv.filter(m=>m.rol==="usuario"&&m.texto), resp=conv.filter(m=>m.rol==="asistente"&&m.texto).slice(-1)[0];
+  if(!pide.length && !resp) return "";
+  return '<h4 style="margin:18px 0 6px">'+TT("La casa que pidió el cliente","The house the client asked for","La maison demandée")+'</h4>'+
+    pide.map(m=>'<p class="p" style="margin:4px 0;padding:8px 10px;border-left:3px solid #7A5A23;background:rgba(122,90,35,.06)">'+escIA(m.texto).replace(/\n/g,"<br>")+'</p>').join("")+
+    (resp ? '<p class="p" style="margin-top:8px;color:var(--muted,#6C7568)">'+escIA(resp.texto)+'</p>' : '')+
+    '<p class="p" style="margin-top:6px;font-size:12px">'+TT("Construidos ","Built ","Bâti ")+ent(C.construida||0)+' m² '+TT("de ","of ","sur ")+ent(C.cap||0)+' m² '+TT("permitidos (30 % del área útil).","allowed (30 % of usable area).","autorisés (30 %).")+'</p>';
 }
 function bloquesIA(n){
   const C=casaIA(n), A=IMPL[String(n)], K=A&&A.k; if(!C||!K||!K.o) return null;
@@ -3387,6 +3402,7 @@ function analisis(n){
       '<tr><td>'+T("Eje largo")+'</td><td>'+ej.rumbo.toFixed(0)+'° — '+
         (TT('fachadas largas al ','long facades to the '))+fachadas[0]+(TT(' y al ',' and '))+fachadas[1]+'</td></tr>'+
       '</table>'+
+      pedidoIAhtml(n)+
       (casaIA(n) && (casaIA(n).espacios||[]).length
         ? '<h4 style="margin:18px 0 6px">'+TT("Planta esquemática de la casa propuesta","Schematic plan of the proposed house","Plan schématique de la maison proposée")+
           ' · '+TT("planta baja","ground floor","rez-de-chaussée")+'</h4>'+plantaEsquematicaSVG(n,1,860,560)+

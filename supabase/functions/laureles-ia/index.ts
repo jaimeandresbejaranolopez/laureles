@@ -13,6 +13,11 @@
    Norma de la propiedad horizontal (dic-2026): un solo piso hacia arriba, 6,00 m
    con parapeto; piso inferior sólo en lotes que arrancan en ladera.
 
+   Modos (campo "modo" del cuerpo):
+     "disenar"  (por defecto) devuelve la configuración de bloques
+     "mejorar"  reescribe la idea del cliente como un encargo claro (texto)
+     "incluir"  marca la propuesta para el Análisis del lote (sin IA ni cupo)
+
    Secretos / variables (Edge Functions → Secrets):
      ANTHROPIC_API_KEY_LAURELES  obligatoria (o ANTHROPIC_API_KEY)
      LAURELES_IA_MODELO       opcional, por defecto "claude-sonnet-5-5" (claude-sonnet-4-5 se retiró el 30-nov-2026)
@@ -147,8 +152,28 @@ Deno.serve(async (req: Request) => {
     if (!eq) return json({ error: "Esta cuenta no es del equipo de Laureles." }, 403);
   }
 
-  /* --- cupos (sólo las consultas de diseño; los renders llevan su propio cupo) --- */
   const sb = createClient(url, servicio);
+
+  /* --- cuerpo --- */
+  let b: any;
+  try { b = await req.json(); } catch { return json({ error: "Cuerpo inválido." }, 400); }
+  const modo = String(b.modo || "disenar");
+
+  /* --- modo "incluir": marca (o desmarca) una propuesta para el Análisis del
+     lote y su PDF. No llama a la IA ni gasta cupo. --- */
+  if (modo === "incluir") {
+    const id = +b.casa_id;
+    if (!id) return json({ error: "Falta la propuesta." }, 400);
+    const { data: fila } = await sb.from("laureles_ia_casas").select("id,lote,config").eq("id", id).maybeSingle();
+    if (!fila) return json({ error: "No encontré esa propuesta." }, 404);
+    const poner = !!b.incluir;
+    const cfg = { ...(fila.config || {}), en_analisis: poner, en_analisis_por: correo, en_analisis_en: new Date().toISOString() };
+    const { error: eUp } = await sb.from("laureles_ia_casas").update({ config: cfg }).eq("id", id);
+    if (eUp) return json({ error: "No se pudo guardar: " + eUp.message }, 500);
+    return json({ ok: true, lote: fila.lote, en_analisis: poner });
+  }
+
+  /* --- cupos (sólo las consultas de diseño; los renders llevan su propio cupo) --- */
   const hoy = new Date(); hoy.setUTCHours(0, 0, 0, 0);
   const mes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
   const [{ count: nDia }, { count: nMes }] = await Promise.all([
@@ -158,14 +183,45 @@ Deno.serve(async (req: Request) => {
   if ((nDia ?? 0) >= CUPO_DIA) return json({ error: `Llegaste al cupo de ${CUPO_DIA} consultas por día.`, uso: { hoy: nDia, cupo_dia: CUPO_DIA } }, 429);
   if ((nMes ?? 0) >= CUPO_MES) return json({ error: `El proyecto llegó al tope de ${CUPO_MES} consultas este mes.`, uso: { mes: nMes, cupo_mes: CUPO_MES } }, 429);
 
-  /* --- cuerpo --- */
-  let b: any;
-  try { b = await req.json(); } catch { return json({ error: "Cuerpo inválido." }, 400); }
   const lote = +b.lote;
   const ficha = b.ficha;
   const mensaje = String(b.mensaje || "").trim().slice(0, 2000);
   if (!lote || !ficha || typeof ficha !== "object") return json({ error: "Falta la ficha del lote." }, 400);
   if (!mensaje) return json({ error: "Escribe qué casa quieres." }, 400);
+
+  /* --- modo "mejorar": reescribe la idea del cliente como un encargo claro,
+     con los datos del lote y la norma de la PH. Devuelve texto, no bloques. --- */
+  if (modo === "mejorar") {
+    const sisM = `Eres el asistente de diseño de Laureles Campestre (parcelación campestre en El Caimo, Armenia, Quindío). Un asesor te pasa la idea de casa que le contó un cliente, a veces en pocas palabras. Reescríbela como un encargo claro y completo para el configurador de la casa, que luego la dibuja en el lote.
+
+Reglas:
+- Respeta lo que pidió el cliente; no le cambies nada de lo que dijo. Completa lo que falte con lo típico de una casa campestre de Laureles y dilo como propuesta ("propongo…").
+- Programa: alcobas (cuál es la principal, con baño y vestier), baños, sala, comedor, cocina, estudio si aplica, ropas, carport (cuántos carros), terraza, piscina o no.
+- Prioridades: hacia dónde mira la zona social (la vista del lote es hacia "${ficha.vista_hacia}"), privacidad de las alcobas, relación con el jardín.
+- Norma de Laureles: un solo piso hacia arriba, máximo 6,00 m con parapeto; el volumen social puede ir en doble altura; ${ficha.permite_piso_inferior ? "este lote SÍ admite un piso inferior semienterrado ladera abajo" : "este lote NO admite piso inferior"}; nunca segundo piso. Fachadas en concreto a la vista, vidrio con acero negro, piedra del río y carport en pérgola de madera.
+- Tamaño: el lote tiene ${ficha.area_util_m2} m² útiles y permite hasta ${ficha.construible_30pct_m2} m² construidos; la casa cabe en una envolvente de ${(ficha.envolvente_m && ficha.envolvente_m.L) || "NO_DISPONIBLE"} × ${(ficha.envolvente_m && ficha.envolvente_m.Dc) || "NO_DISPONIBLE"} m. Da un área total aproximada que quepa.
+- No inventes datos del cliente (nombres, número de hijos, presupuesto) que no estén en la idea.
+- Escribe en el idioma de la idea, como lo escribiría el asesor, en un solo párrafo de 70 a 130 palabras. Sin títulos, sin viñetas, sin comillas. Responde solo con el texto del encargo.`;
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model: MODELO, max_tokens: 900, system: sisM, messages: [{ role: "user", content: mensaje }] }),
+      });
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const msg = j?.error?.message || `${r.status} ${r.statusText}`;
+        await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: ("mejorar: " + msg).slice(0, 300) });
+        return json({ error: "Anthropic respondió con error: " + msg }, 502);
+      }
+      const texto = (j.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
+      await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: j.usage?.input_tokens || 0, tokens_salida: j.usage?.output_tokens || 0, ok: !!texto, error: texto ? null : "mejorar sin texto" });
+      if (!texto) return json({ error: "La IA no devolvió texto. Intenta de nuevo." }, 502);
+      return json({ texto, uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA } });
+    } catch (e) {
+      return json({ error: "No se pudo llegar a la API de Anthropic." }, 502);
+    }
+  }
 
   /* historial corto para poder decir "hazla más pequeña" */
   const msgs: { role: "user" | "assistant"; content: any }[] = [];

@@ -242,6 +242,7 @@ function aplicar(n, val, conv){
                        piscina:val.piscina, pisos:val.pisos, cap:val.cap, conversacion:(conv||[]).slice(-8) };
   if(!R3D.activo()){ const b=document.getElementById("b3d"); if(b) b.click(); }
   R3D.casa(n,null,null);
+  pintarIncluir();
   /* si la ficha está abierta, que la tabla de áreas cuente la casa propuesta */
   try{ if(typeof pintarFicha==="function" && document.getElementById("ficha").classList.contains("on")) pintarFicha(n); }catch(e){}
 }
@@ -262,7 +263,7 @@ async function guardar(n, val, cfg, conv){
       piscina:Math.round(val.piscina*10)/10, pisos:val.pisos, cap:val.cap }]) });
     const j=await r.json().catch(()=>null);
     if(!r.ok){ console.warn("ia.js: no se guardó:", (j&&j.message)||r.status); return; }
-    if(j&&j[0]&&window.__CASA_IA&&String(window.__CASA_IA.lote)===String(n)){ window.__CASA_IA.id=j[0].id; delete window.__CASA_IA.render_url; }
+    if(j&&j[0]&&window.__CASA_IA&&String(window.__CASA_IA.lote)===String(n)){ window.__CASA_IA.id=j[0].id; delete window.__CASA_IA.render_url; window.__CASA_IA.en_analisis=false; pintarIncluir(); }
   }catch(e){ console.warn("ia.js: no se guardó:", e.message); }
 }
 /* la última propuesta guardada de este lote; null si no hay */
@@ -284,8 +285,9 @@ function reponer(n, fila){
   historial = []; (fila.config ? [ {rol:"usuario", texto:(conversacion.filter(m=>m.rol==="usuario").slice(-1)[0]||{}).texto||""}, {rol:"asistente", config:fila.config} ] : []).forEach(x=>historial.push(x));
   window.__CASA_IA = { lote:n, bloques:val.ref, reales:val.bloques, espacios:val.espacios, construida:val.construida, huella:val.huella,
                        piscina:val.piscina, pisos:val.pisos, cap:val.cap, conversacion:conversacion.slice(-8), guardada:fila.creado,
-                       id:fila.id, render_url:fila.render_url||null };
+                       id:fila.id, render_url:fila.render_url||null, en_analisis: !!(fila.config && fila.config.en_analisis) };
   if(R3D.activo()) R3D.casa(n,null,null);
+  pintarIncluir();
   return true;
 }
 function quitar(){
@@ -319,6 +321,60 @@ async function pedir(mensaje){
   return j;
 }
 
+/* llamada a laureles-ia en otro modo: "mejorar" (reescribe la idea) o "incluir" (la marca para el análisis) */
+async function llamarIA(cuerpo){
+  if(typeof window.__IA_PRUEBA==="function") return window.__IA_PRUEBA(cuerpo);   /* pruebas sin red */
+  if(!base()||!CFGp().supabaseKey) throw new Error("Falta configurar Supabase en Ajustes.");
+  const t = (typeof ROL!=="undefined") ? await ROL.token() : null;
+  if(!t) throw new Error(tt("Hace falta una sesión de administrador.","An administrator session is required."));
+  const r = await fetch(base()+"/functions/v1/laureles-ia", { method:"POST",
+    headers:{ "apikey":CFGp().supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json" },
+    body: JSON.stringify(cuerpo) });
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || (r.status+" "+r.statusText));
+  return j;
+}
+/* "Mejorar idea con IA de Laureles": convierte lo que escribió el asesor en un
+   encargo claro y completo, con los datos del lote y la norma de la PH */
+async function mejorarIdea(){
+  if(ocupado) return;
+  const ta=panel.querySelector("#iaTxt"), bt=panel.querySelector("#iaMejorar");
+  const txt=(ta.value||"").trim();
+  if(!txt){ ta.placeholder=tt("Escribe primero la idea, aunque sea corta: «casa de 3 alcobas con piscina».","Write the idea first, even a short one."); ta.focus(); return; }
+  const f=fichaReal(lote); if(!f) return;
+  ocupado=true; bt.disabled=true; const antes=bt.textContent; bt.textContent=tt("Mejorando…","Improving…");
+  try{
+    const j=await llamarIA({ modo:"mejorar", lote, ficha:f, mensaje:txt });
+    if(j.texto){ ta.value=String(j.texto).trim(); ta.focus(); ta.setSelectionRange(0,0); ta.scrollTop=0;
+      burbuja("ia", tt("Mejoré la idea. Revísala, cámbiale lo que quieras y dale Proponer.","Idea improved. Review it, edit anything and press Propose.")); }
+  }catch(e){ burbuja("err", e.message||String(e)); }
+  finally{ ocupado=false; bt.disabled=false; bt.textContent=antes; }
+}
+/* incluir (o quitar) la propuesta en el Análisis del lote y su PDF */
+async function incluirEnAnalisis(){
+  const C=window.__CASA_IA;
+  if(!C||String(C.lote)!==String(lote)){ burbuja("err", tt("Primero propón una casa.","Propose a house first.")); return; }
+  if(!C.id){ burbuja("err", tt("La propuesta todavía se está guardando; intenta en un momento.","The proposal is still saving; try again shortly.")); return; }
+  const bt=panel.querySelector("#iaIncluir"); if(bt) bt.disabled=true;
+  const poner=!C.en_analisis;
+  try{
+    await llamarIA({ modo:"incluir", lote, casa_id:C.id, incluir:poner });
+    C.en_analisis=poner; pintarIncluir();
+    if(poner){
+      burbuja("ia", tt("Quedó en el Análisis del lote: la casa, la imagen y lo que pidió el cliente. También sale en el PDF.",
+                       "Added to the lot analysis and its PDF: the house, the image and the client's request."));
+      try{ if(window.ANALISIS && ANALISIS.abrir) ANALISIS.abrir(lote); }catch(e){}
+    } else burbuja("ia", tt("Se quitó del Análisis del lote.","Removed from the lot analysis."));
+  }catch(e){ burbuja("err", e.message||String(e)); }
+  finally{ if(bt) bt.disabled=false; }
+}
+function pintarIncluir(){
+  const bt=panel.querySelector("#iaIncluir"); if(!bt) return;
+  const C=window.__CASA_IA, hay=C&&String(C.lote)===String(lote);
+  bt.hidden=!hay;
+  bt.textContent = hay&&C.en_analisis ? tt("✓ En el análisis · quitar","✓ In the analysis · remove") : tt("Incluir en el análisis del lote","Add to the lot analysis");
+}
+
 /* ------------------------------ el render ----------------------------- */
 async function renderizar(){
   if(ocupado) return;
@@ -329,7 +385,12 @@ async function renderizar(){
   try{
     if(!R3D.activo()){ const b=document.getElementById("b3d"); if(b) b.click(); }
     R3D.exagerar(1); R3D.casa(lote,null,null);
-    if(!(R3D.enfocarCasa && R3D.enfocarCasa(lote, 56, 0.42))) R3D.irA(lote);
+    /* el cuadro abarca el lote, no sólo la casa: la distancia sale del fondo
+       real del lote y el foco se corre hacia su centro, para que el render
+       muestre cuánto terreno queda libre alrededor */
+    const fz=fichaReal(lote)||{}, fondo=+fz.fondo_m||60, frente=+fz.frente_m||30;
+    const dCam=Math.max(70, Math.min(190, Math.max(fondo, frente*1.6)*1.15));
+    if(!(R3D.enfocarCasa && R3D.enfocarCasa(lote, dCam, 0.46, 0.45))) R3D.irA(lote);
     await new Promise(r=>setTimeout(r,350));
     const img=R3D.capturar(1536);
     if(!img) throw new Error(tt("No se pudo capturar el 3D.","Could not capture the 3D view."));
@@ -342,13 +403,17 @@ async function renderizar(){
     const reales=C.reales||[], fr=fichaReal(lote)||{};
     fr.casa = { piso_inferior: reales.some(b=>b.nivel===-1),
                 doble_altura: reales.some(b=>b.clase==="muro"&&b.nivel!==-1&&(b.alto||0)>=4.9),
-                piscina: reales.some(b=>b.clase==="piscina"), carport: reales.some(b=>b.clase==="porche") };
+                piscina: reales.some(b=>b.clase==="piscina"), carport: reales.some(b=>b.clase==="porche"),
+                huella_m2: Math.round(C.huella||0), construida_m2: Math.round(C.construida||0) };
     const r=await fetch(base()+"/functions/v1/laureles-render",{ method:"POST",
       headers:{ "apikey":CFGp().supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json" },
       body:JSON.stringify({ lote, casa_id:C.id||null, imagen:img, ficha:fr, extra }) });
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||(r.status+" "+r.statusText));
     mostrarRender(j.url, esp);
+    if(window.__CASA_IA && !window.__CASA_IA.en_analisis)
+      burbuja("ia", tt("¿Te gusta? Con «Incluir en el análisis del lote» queda en el análisis y en el PDF, con la imagen y lo que pidió el cliente.",
+                       "Like it? “Add to the lot analysis” puts it in the analysis and the PDF, with the image and the client's request."));
     if(j.uso&&j.uso.cupo_dia){ const p=panel.querySelector(".pie"); if(p) p.textContent += " · "+tt("Renders hoy","Renders today")+": "+j.uso.hoy+"/"+j.uso.cupo_dia; }
   }catch(e){ esp.className="m err"; esp.textContent=e.message||String(e); }
   finally{ ocupado=false; if(bt) bt.disabled=false; }
@@ -357,8 +422,8 @@ function mostrarRender(url, esp){
   if(window.__CASA_IA) window.__CASA_IA.render_url=url;
   const d=esp||burbuja("ia","");
   d.className="m ia"; d.innerHTML='<a href="'+esc(url)+'" target="_blank" rel="noopener"><img src="'+esc(url)+'" alt="" style="display:block;width:100%;border-radius:8px"></a>'+
-    '<div style="font-size:10.5px;color:var(--muted);margin-top:6px">'+tt("Imagen ilustrativa generada por IA a partir del volumen implantado; no es diseño aprobado. Entra al Análisis del lote y al PDF.",
-    "Illustrative AI image generated from the placed volume; not an approved design. Goes into the lot analysis and the PDF.")+'</div>';
+    '<div style="font-size:10.5px;color:var(--muted);margin-top:6px">'+tt("Imagen ilustrativa generada por IA a partir del volumen implantado; no es diseño aprobado. Con «Incluir en el análisis del lote» entra al análisis y al PDF.",
+    "Illustrative AI image generated from the placed volume; not an approved design. “Add to the lot analysis” puts it in the analysis and the PDF.")+'</div>';
   const h=panel.querySelector("#iaHilo"); if(h) h.scrollTop=h.scrollHeight;
   try{ if(typeof pintarFicha==="function" && document.getElementById("ficha").classList.contains("on")) pintarFicha(lote); }catch(e){}
 }
@@ -374,13 +439,18 @@ function pintar(){
         .map(c=>'<button type="button">'+c+'</button>').join('')+'</div>'+
     '<form id="iaForm"><textarea id="iaTxt" placeholder="'+tt("Describe la casa que quiere el cliente…","Describe the house the client wants…")+'"></textarea>'+
     '<button type="submit" id="iaEnviar">'+tt("Proponer","Propose","Proposer")+'</button></form>'+
-    '<div class="chips" style="padding-top:0"><button type="button" id="iaRender" style="background:#3E5A3A;color:#F4F2EA;border-color:#3E5A3A">'+tt("Ver cómo se vería (render IA)","See how it would look (AI render)","Voir le rendu IA")+'</button></div>'+
-    '<div class="pie">'+tt("Sólo asesores. Las áreas y el 30 % los calcula el motor del sitio, no la IA. La propuesta se guarda y entra al Análisis del lote y al PDF.",
-                            "Advisors only. Areas and the 30 % rule are computed by the site engine, not by the AI. The proposal is saved and goes into the lot analysis and the PDF.")+'</div>';
+    '<div class="chips" style="padding-top:0"><button type="button" id="iaMejorar" style="border-color:#7A5A23;color:#7A5A23;font-weight:600">'+tt("✦ Mejorar idea con IA de Laureles","✦ Improve idea with Laureles AI","✦ Améliorer l’idée")+'</button></div>'+
+    '<div class="chips" style="padding-top:0"><button type="button" id="iaRender" style="background:#3E5A3A;color:#F4F2EA;border-color:#3E5A3A">'+tt("Ver cómo se vería (render IA)","See how it would look (AI render)","Voir le rendu IA")+'</button>'+
+    '<button type="button" id="iaIncluir" hidden style="border-color:#3E5A3A;color:#3E5A3A;font-weight:600"></button></div>'+
+    '<div class="pie">'+tt("Sólo asesores. Las áreas y el 30 % los calcula el motor del sitio, no la IA. La propuesta se guarda; con «Incluir en el análisis del lote» entra al análisis y al PDF.",
+                            "Advisors only. Areas and the 30 % rule are computed by the site engine, not by the AI. The proposal is saved; “Add to the lot analysis” puts it in the analysis and the PDF.")+'</div>';
   panel.querySelector("#iaCerrar").onclick = cerrar;
   panel.querySelectorAll("#iaChips button").forEach(b=>b.onclick=()=>{ panel.querySelector("#iaTxt").value=b.textContent; enviar(); });
   panel.querySelector("#iaForm").onsubmit = e=>{ e.preventDefault(); enviar(); };
   panel.querySelector("#iaRender").onclick = renderizar;
+  panel.querySelector("#iaMejorar").onclick = mejorarIdea;
+  panel.querySelector("#iaIncluir").onclick = incluirEnAnalisis;
+  pintarIncluir();
   if(window.__CASA_IA && String(window.__CASA_IA.lote)===String(lote) && window.__CASA_IA.render_url) mostrarRender(window.__CASA_IA.render_url);
   panel.querySelector("#iaTxt").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); enviar(); } };
   const f = fichaReal(lote);
