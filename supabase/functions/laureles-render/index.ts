@@ -68,10 +68,19 @@ function promptRender(f: any, extra: string): string {
     c.carport ? "The low flat slab at the front is the wood-slat pergola carport." : "",
     c.piscina ? "The blue rectangle is the pool." : "",
   ].filter(Boolean).join(" ");
+  /* la casa volumen por volumen, sacada de la planta: foto y planta cuentan la misma casa */
+  const vols = Array.isArray(c.volumenes) && c.volumenes.length
+    ? `THE HOUSE, VOLUME BY VOLUME (taken from its floor plan; the image must match it, same uses in the same places): ${c.volumenes.slice(0, 14).map((v: string, i: number) => `${i + 1}) ${String(v).slice(0, 240)}`).join("; ")}. Openings follow the uses: floor-to-ceiling glass only on living, dining, kitchen and bedrooms facing the garden at the back; bathrooms, laundry, storage and closets get small high windows or none; the facades towards the road are closed concrete and stone with the entrance door. A double-height volume shows its height as tall glass, never as a second floor.`
+    : "";
+  const cam = c.camara
+    ? "CAMERA: the image is taken from the back of the lot, diagonally, looking towards the road: the open back garden in the foreground, then the pool and the glazed social facade facing the camera; the private wing and the carport beyond, near the road."
+    : "";
   /* la escala del lote: el render tendía a poner la casa en un lote pequeño */
   const area = +f?.area_util_m2 || 0, fr = +f?.frente_m || 0, fo = +f?.fondo_m || 0, huella = +c.huella_m2 || 0;
-  const escala = area ? `SCALE OF THE LAND (real measurements, keep them): the lot is about ${Math.round(fr)} m wide along the road and ${Math.round(fo)} m deep, ${Math.round(area).toLocaleString("en")} m² of usable land${huella ? `, and the house covers only about ${Math.round(huella)} m², roughly ${Math.max(1, Math.round(100 * huella / area))} % of the lot` : ""}. The house must look small within a large open lot: wide lawn and gardens on both sides and a long stretch of open land behind it, reaching far towards the back of the lot. Do NOT shrink the lot, do NOT crop it around the house, do NOT put hedges, walls or neighbouring houses close around the house. Keep the 10 m front garden between the road and the house. Neighbouring lots are open countryside.` : "";
+  const escala = area ? `SCALE OF THE LAND (real measurements, keep them): the lot is about ${Math.round(fr)} m wide along the road and ${Math.round(fo)} m deep, ${Math.round(area).toLocaleString("en")} m² of usable land${huella ? `, and the house covers only about ${Math.round(huella)} m², roughly ${Math.max(1, Math.round(100 * huella / area))} % of the lot` : ""}. The house must look small within a large open lot: wide lawn and gardens on both sides and a long stretch of open land behind it, reaching far towards the back of the lot. Do NOT shrink the lot, do NOT crop it around the house, do NOT put hedges, walls or neighbouring houses close around the house. Keep the 10 m front garden between the road and the house, with the entrance path and the driveway. Neighbouring lots are open countryside.` : "";
   return `Turn this 3D massing image into a photorealistic architectural rendering, keeping EXACTLY the same camera, the same position, proportions, number of storeys and footprint of every volume, the pool and the deck. Do not add, move or remove buildings. No text, no logos, no people in the foreground. Setting: the Colombian coffee region (Eje Cafetero, Quindío). ${vista} ${casa}
+${cam}
+${vols}
 ${escala}
 ${ESTILO_LAURELES}
 ${extra ? "Client wishes (only where they do not contradict the architectural code above): " + extra : ""}`.trim();

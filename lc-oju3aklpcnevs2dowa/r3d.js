@@ -1439,7 +1439,7 @@ void main(){gl_FragColor=vec4(C.rgb*sh,C.a);}`;
     },
     quitarCasa(){ loteCasa=null; malloSolido(); if(domo)mallaSolar(); pedir(); },
     /* encuadre sobre la casa (centro de la envolvente), para el render */
-    enfocarCasa(n,d,e,haciaLote){
+    enfocarCasa(n,d,e,haciaLote,giro){
       const A=(typeof IMPL!=="undefined")?IMPL[String(n)]:null; const K=A&&A.k; if(!K||!K.o) return false;
       const L=K.L, D=K.Dc||K.A||28.4;
       let c=[K.o[0]+K.ux[0]*L/2+K.uv[0]*D/2, K.o[1]+K.ux[1]*L/2+K.uv[1]*D/2];
@@ -1451,6 +1451,9 @@ void main(){gl_FragColor=vec4(C.rgb*sh,C.a);}`;
       dist=(d||70)*lente(); elv=(e!=null)?e:0.40;
       /* que la cámara mire desde la vía hacia el fondo: azimut según el eje v */
       az=Math.atan2(-K.uv[1], K.uv[0]) + Math.PI;
+      /* giro: para el render se mira desde el fondo del lote (π) y un poco en
+         diagonal, que es hacia donde da la fachada principal y la piscina */
+      if(giro) az+=giro;
       pedir(); return true;
     },
     /* captura del lienzo para el render: se pinta de forma sincrónica y se

@@ -3197,9 +3197,9 @@ function analisis(n){
      render del tipo, y así va dicho debajo. Lo que sí es de este lote es el
      volumen: sale de la implantación medida sobre su terreno.
      ------------------------------------------------------------------ */
-  '<h3>'+TT("La casa de referencia",
+  '<h3>'+((casaIA(n) && casaIA(n).render_url) ? TT("La casa propuesta","The proposed house","La maison proposée") : TT("La casa de referencia",
             "The reference house",
-            "La maison de référence")+'</h3>'+
+            "La maison de référence"))+'</h3>'+
   /* AVISO: el modelo es ilustrativo; el diseño definitivo aún no se ha entregado */
   '<div class="avisoModelo" role="note"><b>'+TT("Aviso informativo","Notice","Avis")+'</b> · '+
     TT("Este modelo es solo informativo. El diseño definitivo se encuentra en proceso de entrega al proyecto.",
@@ -3210,6 +3210,19 @@ function analisis(n){
      fotomontaje sobre este lote. Antes aquí había una cortina contra la
      maqueta de la Casa 30JB con la misma cámara; esta imagen es una vista
      frontal y no calza con esa maqueta, así que va sola, completa. */
+  /* con una casa de IA incluida en el análisis y con render, esa imagen
+     reemplaza a la casa de referencia: es la casa que pidió este cliente,
+     sobre este lote */
+  (casaIA(n) && casaIA(n).render_url
+   ? '<figure class="casaRef">'+
+       '<img src="'+String(casaIA(n).render_url).replace(/"/g,"")+'" alt="'+TT("Casa propuesta para el lote ","House proposed for lot ","Maison proposée pour le lot ")+n+'" loading="lazy">'+
+       '<div class="etq etqRef">'+TT("Casa propuesta · lote ","Proposed house · lot ","Maison proposée · lot ")+n+' · '+ent(casaIA(n).construida||0)+' m²</div>'+
+       '<div class="etq etqInfo">'+TT("Imagen ilustrativa con IA","Illustrative AI image","Image illustrative IA")+'</div>'+
+     '</figure>'+
+     '<p class="p pie">'+TT('La casa que se pensó para este cliente en el lote '+n+': <b>'+ent(casaIA(n).construida||0)+' m²</b> construidos de '+ent(casaIA(n).cap||0)+' m² permitidos. La imagen la generó la IA a partir del volumen implantado en el terreno real; no es un diseño aprobado. Lo que pidió el cliente, la planta y las áreas están más abajo.',
+       'The house designed for this client on lot '+n+': <b>'+ent(casaIA(n).construida||0)+' m²</b> built of '+ent(casaIA(n).cap||0)+' m² allowed. AI image generated from the volume placed on the real terrain; not an approved design.',
+       'La maison pensée pour ce client sur le lot '+n+' : <b>'+ent(casaIA(n).construida||0)+' m²</b> bâtis sur '+ent(casaIA(n).cap||0)+' m² autorisés. Image générée par IA ; pas un projet approuvé.')+'</p>'
+   :
   '<figure class="casaRef">'+
     '<img src="'+RENDER_CASA()+'" alt="'+TT("Casa de referencia de Laureles Campestre","Laureles Campestre reference house","Maison de référence de Laureles Campestre")+'" loading="lazy">'+
     '<div class="etq etqRef">'+TT("Casa de referencia · 316 m²","Reference house · 316 m²","Maison de référence · 316 m²")+'</div>'+
@@ -3225,7 +3238,7 @@ function analisis(n){
      'not a photomontage of this lot. Where a house fits on THIS lot is shown further down.',
      'La maison de référence du projet : <b>316 m²</b> en deux volumes, béton brut, murs en pierre, acier noir, '+
      'grandes baies sur le jardin et parking en gravier. Elle illustre le langage architectural de Laureles ; ce '+
-     'n\u2019est pas un photomontage sur ce lot. L\u2019implantation sur CE lot est plus bas.')+'</p>'+
+     'n\u2019est pas un photomontage sur ce lot. L\u2019implantation sur CE lot est plus bas.')+'</p>')+
 
   '<h3>'+T("Cómo es el terreno")+'</h3>'+
 
@@ -3413,7 +3426,7 @@ function analisis(n){
           '<p class="p" style="margin-top:8px">'+TT("Muros, puertas y ventanas los pone el motor con reglas fijas (ventanales al fondo, que es la vista); la IA sólo repartió los espacios. Anteproyecto esquemático, no diseño ni licencia.",
              "Walls, doors and windows are placed by the engine with fixed rules (large windows to the back, the view); the AI only laid out the rooms. Schematic, not a design nor a permit.")+'</p>'
         : '')+
-      (casaIA(n) && casaIA(n).render_url
+      (false && casaIA(n) && casaIA(n).render_url
         ? '<h4 style="margin:18px 0 6px">'+TT("Así se vería","How it would look","À quoi elle ressemblerait")+'</h4>'+
           '<img src="'+String(casaIA(n).render_url).replace(/"/g,"")+'" alt="" style="display:block;width:100%;border-radius:9px">'+
           '<p class="p" style="margin-top:6px;font-size:12px">'+TT("Imagen ilustrativa generada con IA a partir del volumen implantado; no es diseño aprobado.",

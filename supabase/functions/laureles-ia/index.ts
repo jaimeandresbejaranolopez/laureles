@@ -118,6 +118,8 @@ PLANTA ESQUEMÁTICA (obligatoria): además de los bloques, reparte los ESPACIOS 
 - Sala, comedor y cocina contiguos entre sí, hacia el fondo y la vista; baños, ropas y depósitos hacia el lado sin vista o interior. El hall toca el borde del bloque más cercano a la vía o al carport.
 - Un espacio nunca sale de su bloque ni cruza a otro bloque; cada espacio lleva el nivel de su bloque. El piso inferior (nivel -1) se reparte igual dentro de sus bloques.
 - Los rótulos van numerados cuando se repiten (Alcoba 2, Alcoba 3, Baño 2).
+- Nada de relleno: un depósito o cuarto útil mide como máximo 6 m². Si a un bloque le sobra área, agranda las alcobas, el estudio o la zona social, o achica el bloque; nunca la llenes con depósitos.
+- La planta y el volumen cuentan la misma casa: el bloque social de doble altura es el que lleva sala, comedor y cocina con vidrio hacia el fondo; las alcobas van en el ala privada; baños, ropas y depósitos hacia la vía o al interior.
 - Si lo pedido no cabe en el 30 %, propón la mejor versión que sí cabe, di exactamente cuántos m² sobran y marca cabe=false.
 - Orientación: usa los rumbos que te doy. La vista principal del lote es hacia "${f.vista_hacia}". La zona social, la piscina y la fachada principal van hacia el fondo del lote; si la vista queda hacia un costado, aprovéchala con ventanales laterales, sin mover la piscina ni la fachada principal hacia la vía. El sol de la tarde entra por el occidente (4°28' N: el sol pasa casi por el cenit, las fachadas norte y sur reciben poco sol directo).
 - Responde en el idioma del mensaje del cliente. Tutea. Sé concreto y con números; sin adornos.
@@ -206,7 +208,7 @@ Reglas:
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: MODELO, max_tokens: 900, system: sisM, messages: [{ role: "user", content: mensaje }] }),
+        body: JSON.stringify({ model: MODELO, max_tokens: 3000, system: sisM, thinking: { type: "between_tools" }, output_config: { effort: "low" }, messages: [{ role: "user", content: mensaje }] }),
       });
       const j: any = await r.json().catch(() => ({}));
       if (!r.ok) {
@@ -243,12 +245,13 @@ Reglas:
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO, max_tokens: 6000, system: sistema(ficha), tools: [HERRAMIENTA], tool_choice: { type: "auto" }, messages: m }),
+      body: JSON.stringify({ model: MODELO, max_tokens: 16000, system: sistema(ficha), tools: [HERRAMIENTA], tool_choice: { type: "auto" },
+        thinking: { type: "between_tools" }, output_config: { effort: "medium" }, messages: m }),
     });
     const j: any = await r.json().catch(() => ({}));
     return { r, j };
   };
-  let ent = 0, sal = 0, tu: any = null;
+  let ent = 0, sal = 0, tu: any = null, tuTurno: any[] = [], tuMsgs: any[] = msgs, parada = "";
   try {
     let { r, j } = await llamar(msgs);
     if (!r.ok) {
@@ -256,12 +259,15 @@ Reglas:
       await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: msg.slice(0, 300) });
       return json({ error: "Anthropic respondió con error: " + msg }, 502);
     }
-    ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0;
+    ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0; parada = j.stop_reason || "";
     tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa");
-    if (!tu && Array.isArray(j.content)) {
-      const m2 = msgs.concat([{ role: "assistant", content: j.content }, { role: "user", content: "Entrega la propuesta usando la herramienta configurar_casa, con los bloques y los espacios." }]);
+    if (tu) tuTurno = j.content;
+    if (!tu && Array.isArray(j.content) && j.stop_reason !== "max_tokens" && j.stop_reason !== "refusal") {
+      const m2 = msgs.concat([{ role: "assistant", content: j.content }, { role: "user", content: "Entrega la propuesta usando la herramienta configurar_casa, con los bloques y los espacios. No escribas nada fuera de la herramienta." }]);
       ({ r, j } = await llamar(m2));
-      if (r.ok) { ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0; tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa"); }
+      if (r.ok) { ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0; parada = j.stop_reason || parada;
+        tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa");
+        if (tu) { tuTurno = j.content; tuMsgs = m2; } }
     }
   } catch (e) {
     await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: "red: " + String(e).slice(0, 300) });
@@ -282,6 +288,9 @@ Reglas:
     }
     for (const e of (cfg?.espacios || [])) {
       const vc = (+e.v0 + +e.v1) / 2;
+      const ae = Math.abs((+e.u1 - +e.u0) * (+e.v1 - +e.v0));
+      if (e.tipo === "deposito" && ae > 8)
+        out.push(`«${e.nombre}» mide ${Math.round(ae)} m²: un depósito va hasta 6 m²; reparte esa área en las alcobas, el estudio o la zona social, o achica el bloque.`);
       if ((e.tipo === "sala" || e.tipo === "comedor") && (e.nivel ?? 1) === 1 && vc < Dc * 0.4)
         out.push(`«${e.nombre}» quedó hacia la vía: la zona social y la fachada principal miran al fondo del lote.`);
     }
@@ -292,8 +301,8 @@ Reglas:
     const pr = problemas(tu.input);
     if (pr.length) {
       try {
-        const m3 = msgs.concat([
-          { role: "assistant", content: [{ type: "tool_use", id: tu.id, name: tu.name, input: tu.input }] },
+        const m3 = tuMsgs.concat([
+          { role: "assistant", content: tuTurno.length ? tuTurno : [{ type: "tool_use", id: tu.id, name: tu.name, input: tu.input }] },
           { role: "user", content: [{ type: "tool_result", tool_use_id: tu.id, content: "No cumple la norma de Laureles: " + pr.join(" ") + " Corrige la propuesta y entrégala otra vez con configurar_casa." }] },
         ]);
         const { r, j } = await llamar(m3);
@@ -306,8 +315,9 @@ Reglas:
     }
   }
   if (!tu) {
-    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: false, error: "sin tool_use" });
-    return json({ error: "La respuesta no trajo una configuración. Intenta de nuevo con otras palabras." }, 502);
+    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: false, error: "sin tool_use · " + parada });
+    if (parada === "refusal") return json({ error: "La IA no quiso responder esa solicitud. Escríbela de otra forma." }, 502);
+    return json({ error: "La respuesta no trajo una configuración (" + (parada || "sin motivo") + "). Intenta de nuevo; si se repite, pide una casa más sencilla." }, 502);
   }
   await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: true });
 

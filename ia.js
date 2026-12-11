@@ -216,6 +216,9 @@ function validar(cfg, f){
       adv.push(tt("«"+e.nombre+"» mide "+dec1(w)+" × "+dec1(h)+" m, por debajo del mínimo ("+dec1(mn[0])+" × "+dec1(mn[1])+").",
                   "“"+e.nombre+"” is "+dec1(w)+" × "+dec1(h)+" m, under the minimum ("+dec1(mn[0])+" × "+dec1(mn[1])+")."));
     esp.push({nombre:String(e.nombre||tipo).slice(0,32), tipo, u0,v0,u1,v1, nivel, bloque:mejor.nombre, area:w*h});
+    if(tipo==="deposito" && w*h>8)
+      adv.push(tt("«"+e.nombre+"» mide "+ent(w*h)+" m²; un depósito de más de 8 m² es área desperdiciada. Pídele que lo reparta en las alcobas o que achique el bloque.",
+                  "“"+e.nombre+"” is "+ent(w*h)+" m²; storage over 8 m² is wasted area."));
     if((tipo==="sala"||tipo==="comedor") && nivel===1 && (v0+v1)/2 < D*0.4)
       adv.push(tt("«"+e.nombre+"» quedó hacia la vía; la zona social y la fachada principal van hacia el fondo del lote.",
                   "“"+e.nombre+"” faces the road; the living area and main facade go to the back of the lot."));
@@ -381,6 +384,24 @@ function pintarIncluir(){
   bt.textContent = hay&&C.en_analisis ? tt("✓ En el análisis · quitar","✓ In the analysis · remove") : tt("Incluir en el análisis del lote","Add to the lot analysis");
 }
 
+/* La lista de volúmenes que va al render, sacada de los MISMOS bloques y
+   espacios de la planta: así la foto y la planta cuentan la misma casa. */
+function volumenesRender(C, f){
+  const D = (f && f.envolvente_m && f.envolvente_m.Dc) || REF_D;
+  const zona = b=>{ const vc=(b.v0+b.v1)/2; return vc < D*0.34 ? "front (towards the road)" : vc > D*0.55 ? "back (towards the garden)" : "middle"; };
+  const usos = {sala:"living",comedor:"dining",cocina:"kitchen",alcoba_principal:"master bedroom",alcoba:"bedroom",bano:"bathroom",
+    vestier:"walk-in closet",estudio:"study",ropas:"laundry",circulacion:"corridor",hall:"entrance hall",deposito:"storage",terraza_cubierta:"covered terrace"};
+  return (C.reales||[]).map(b=>{
+    const w=(b.u1-b.u0), h=(b.v1-b.v0);
+    const esp=(C.espacios||[]).filter(e=>e.bloque===b.nombre && (e.nivel||1)===(b.nivel||1)).map(e=>usos[e.tipo]||e.tipo);
+    const tipo = b.clase==="muro" ? (b.nivel===-1?"half-buried lower floor":"closed volume") :
+                 b.clase==="porche" ? (/carport|garaj|parq/i.test(b.nombre)?"double carport pergola":"covered open structure") :
+                 b.clase==="piscina" ? "pool" : b.clase==="deck" ? "wood deck" : "stone patio";
+    return tipo+" «"+b.nombre+"», "+w.toFixed(1)+" × "+h.toFixed(1)+" m"+(b.clase==="muro"||b.clase==="porche"?", "+(b.alto||3.4).toFixed(1)+" m high":"")+
+           ", at the "+zona(b)+(esp.length?", contains: "+Array.from(new Set(esp)).join(", "):"");
+  }).slice(0,14);
+}
+
 /* ------------------------------ el render ----------------------------- */
 async function renderizar(){
   if(ocupado) return;
@@ -396,7 +417,10 @@ async function renderizar(){
        muestre cuánto terreno queda libre alrededor */
     const fz=fichaReal(lote)||{}, fondo=+fz.fondo_m||60, frente=+fz.frente_m||30;
     const dCam=Math.max(70, Math.min(190, Math.max(fondo, frente*1.6)*1.15));
-    if(!(R3D.enfocarCasa && R3D.enfocarCasa(lote, dCam, 0.46, 0.45))) R3D.irA(lote);
+    /* desde el fondo del lote y en diagonal: la norma de la PH pone la fachada
+       principal, la zona social y la piscina hacia atrás, así que la foto se
+       toma desde ahí para que coincida con la planta */
+    if(!(R3D.enfocarCasa && R3D.enfocarCasa(lote, dCam, 0.46, 0.30, Math.PI+0.55))) R3D.irA(lote);
     await new Promise(r=>setTimeout(r,350));
     const img=R3D.capturar(1536);
     if(!img) throw new Error(tt("No se pudo capturar el 3D.","Could not capture the 3D view."));
@@ -410,7 +434,9 @@ async function renderizar(){
     fr.casa = { piso_inferior: reales.some(b=>b.nivel===-1),
                 doble_altura: reales.some(b=>b.clase==="muro"&&b.nivel!==-1&&(b.alto||0)>=4.9),
                 piscina: reales.some(b=>b.clase==="piscina"), carport: reales.some(b=>b.clase==="porche"),
-                huella_m2: Math.round(C.huella||0), construida_m2: Math.round(C.construida||0) };
+                huella_m2: Math.round(C.huella||0), construida_m2: Math.round(C.construida||0),
+                camara: "desde el fondo del lote, en diagonal, mirando hacia la vía",
+                volumenes: volumenesRender(C, fr) };
     const r=await fetch(base()+"/functions/v1/laureles-render",{ method:"POST",
       headers:{ "apikey":CFGp().supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json" },
       body:JSON.stringify({ lote, casa_id:C.id||null, imagen:img, ficha:fr, extra }) });
@@ -500,8 +526,8 @@ async function enviar(){
     const j = await pedir(txt);
     const cfg = j.config || {};
     if(Array.isArray(j.corregido) && j.corregido.length)
-      cfg.advertencias = [tt("Se corrigió la zonificación de la PH (piscina y zona social al fondo, garaje doble al frente).",
-                             "Zoning fixed to the community rules (pool and living area at the back, double carport at the front).")].concat(cfg.advertencias||[]);
+      cfg.advertencias = [tt("Se corrigió para cumplir la norma de la PH: "+j.corregido.join(" "),
+                             "Fixed to meet the community rules: "+j.corregido.join(" "))].concat(cfg.advertencias||[]);
     const f = fichaReal(lote);
     const val = validar(cfg, f);
     if(!val.bloques.length) throw new Error(tt("La respuesta no trajo bloques válidos.","The answer had no valid blocks."));
