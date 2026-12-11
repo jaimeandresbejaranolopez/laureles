@@ -528,6 +528,8 @@ async function enviar(){
     if(Array.isArray(j.corregido) && j.corregido.length)
       cfg.advertencias = [tt("Se corrigió para cumplir la norma de la PH: "+j.corregido.join(" "),
                              "Fixed to meet the community rules: "+j.corregido.join(" "))].concat(cfg.advertencias||[]);
+    if(Array.isArray(j.pendientes) && j.pendientes.length)
+      cfg.advertencias = (cfg.advertencias||[]).concat(j.pendientes.filter(x=>!/depósito va hasta/.test(x)).map(x=>tt("Revisión del arquitecto: ","Architect review: ")+x));
     const f = fichaReal(lote);
     const val = validar(cfg, f);
     if(!val.bloques.length) throw new Error(tt("La respuesta no trajo bloques válidos.","The answer had no valid blocks."));
@@ -542,6 +544,7 @@ async function enviar(){
   }finally{ ocupado=false; bt.disabled=false; ta.focus(); }
 }
 function abrir(n){
+  if(!esC21()){ try{ avisar && avisar(tt("El diseño con IA es sólo para el equipo de Century 21.","AI design is for the Century 21 team only.")); }catch(e){} return; }
   if(lote!==n){ lote=n; historial=[]; conversacion=[]; }
   panel.hidden=false; pintar();
   /* si hay una propuesta guardada y todavía no está puesta, se recupera */
@@ -562,11 +565,20 @@ function abrir(n){
 function cerrar(){ panel.hidden=true; }
 
 /* ------------------------- el botón en la ficha ----------------------- */
+/* el diseño con IA es sólo para el equipo de Century 21 (canal c21); la
+   función de Supabase lo exige igual, esto es para no mostrar el botón */
+const esC21 = ()=>{ try{ const pf=ROL.perfil && ROL.perfil(); return !!(pf && pf.canal==="c21"); }catch(e){ return false; } };
+let esperandoPerfil = false;
 const prevPintar = window.pintarFicha;
 window.pintarFicha = function(n){
   const r = prevPintar.apply(this, arguments);
   try{
-    if(typeof ROL!=="undefined" && ROL.esVentas()){
+    if(typeof ROL!=="undefined" && ROL.esVentas() && !esC21() && !(ROL.perfil && ROL.perfil()) && !esperandoPerfil && ROL.asegurarPerfil){
+      /* el perfil (con su canal) todavía no ha llegado: se pide y se repinta */
+      esperandoPerfil = true;
+      ROL.asegurarPerfil().then(pf=>{ esperandoPerfil=false; if(pf && pf.canal==="c21"){ try{ pintarFicha(n); }catch(e){} } }).catch(()=>{ esperandoPerfil=false; });
+    }
+    if(typeof ROL!=="undefined" && ROL.esVentas() && esC21()){
       const ff = document.querySelector(".ficha .ff");
       const ancla = ff && ff.querySelector("#bAnl");
       if(ancla && !ff.querySelector("#bIA")){

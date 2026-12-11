@@ -7,12 +7,12 @@
      · Google Gemini ("Nano Banana")      secreto GEMINI_API_KEY_LAURELES
      · OpenAI (ChatGPT, gpt-image)         secreto OPENAI_API_KEY_LAURELES
    Se usa el que tenga llave; si están las dos, primero el de
-   LAURELES_RENDER_PROVEEDOR ("openai" por defecto) y, si falla, el otro.
+   LAURELES_RENDER_PROVEEDOR ("gemini" por defecto, decisión de la gerencia dic-2026) y, si falla, el otro.
    La imagen queda en Storage (bucket laureles-renders) y la URL en la
    propuesta (laureles_ia_casas.render_url).
 
    Secretos opcionales:
-     LAURELES_RENDER_PROVEEDOR      "openai" (defecto) o "gemini"
+     LAURELES_RENDER_PROVEEDOR      "gemini" (defecto) u "openai"
      LAURELES_RENDER_MODELO         Gemini, por defecto "gemini-3.1-flash-image"
      LAURELES_RENDER_OPENAI_MODELO  OpenAI, por defecto "gpt-image-2.5-sunburst"
      LAURELES_RENDER_CUPO_DIA       renders por persona y día (15)
@@ -160,10 +160,12 @@ Deno.serve(async (req: Request) => {
   const { data: u, error: eU } = await sbUser.auth.getUser(jwt);
   if (eU || !u?.user) return json({ error: "La sesión no es válida o venció." }, 401);
   const usuario = u.user.id, correo = u.user.email || "";
-  /* una cuenta cualquiera de Auth no basta: tiene que estar en laureles_equipo */
+  /* una cuenta cualquiera de Auth no basta: tiene que estar en laureles_equipo, en el canal Century 21 */
   {
-    const { data: eq } = await createClient(url, servicio).from("laureles_equipo").select("usuario").eq("usuario", usuario).eq("activo", true).maybeSingle();
+    const { data: eq } = await createClient(url, servicio).from("laureles_equipo").select("usuario,canal").eq("usuario", usuario).eq("activo", true).maybeSingle();
     if (!eq) return json({ error: "Esta cuenta no es del equipo de Laureles." }, 403);
+    /* el diseño con IA es sólo para el equipo de Century 21 */
+    if (eq.canal !== "c21") return json({ error: "El diseño con IA es sólo para el equipo de Century 21." }, 403);
   }
 
   const sb = createClient(url, servicio);
@@ -189,8 +191,8 @@ Deno.serve(async (req: Request) => {
   const prompt = promptRender(b.ficha || {}, extra);
 
   /* orden de proveedores (los intentos fallidos no gastan cupo) */
-  const pref = (Deno.env.get("LAURELES_RENDER_PROVEEDOR") || "openai").toLowerCase();
-  const orden: ("gemini" | "openai")[] = pref === "gemini" ? ["gemini", "openai"] : ["openai", "gemini"];
+  const pref = (Deno.env.get("LAURELES_RENDER_PROVEEDOR") || "gemini").toLowerCase();
+  const orden: ("gemini" | "openai")[] = pref === "openai" ? ["openai", "gemini"] : ["gemini", "openai"];
   const t0 = Date.now();
   let res: Res | null = null; const fallas: string[] = [];
   for (const p of orden) {

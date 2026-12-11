@@ -111,6 +111,16 @@ LENGUAJE ARQUITECTÓNICO DE LAURELES (norma de la propiedad horizontal; organiza
 - Sendero de acceso en losetas de concreto con juntas de grama; jardín tropical; guayacanes.
 - En el resumen nombra en una frase cómo queda la fachada con este lenguaje.
 
+MÉTODO DE DISEÑO (trabaja como un arquitecto con oficio, no como un repartidor de rectángulos):
+1. Partido: antes de dibujar, decide una idea clara (barra, L, U o pabellones alrededor de un patio) que ordene tres zonas: SOCIAL (sala, comedor, cocina, terraza), PRIVADA (alcobas) y SERVICIO (ropas, depósito, baño de servicio). La social mira al fondo y a la piscina; la privada busca jardín y silencio; el servicio queda contra la vía o el carport.
+2. Secuencia de llegada: carport → acceso cubierto → hall → zona social con la vista al fondo. Nadie atraviesa una alcoba ni la cocina para llegar a otro espacio.
+3. Adyacencias obligatorias: hall con social y con la circulación de alcobas; cocina con comedor y con el carport o un patio de servicio; ropas junto a la cocina; comedor con sala y con la terraza; cada alcoba con su baño (o un baño compartido en la circulación); alcoba principal con baño y vestier propios; un baño social cerca del hall o de la zona social, sin abrir a la sala.
+4. Circulación eficiente: un solo corredor de 1,10 a 1,30 m que sirva a todas las alcobas, de preferencia con alcobas a un lado y baños al otro; la circulación no pasa del 12 % del área cerrada.
+5. Medidas de proyecto (no de mínimos): alcoba principal 4,0 × 4,5 m más vestier de 2,0 × 2,0 y baño de 2,0 × 3,0; alcobas 3,3 × 3,6 m con clóset; baños 1,7 × 2,6 m; cocina 3,0 × 4,5 m o más; comedor 3,6 × 4,2 m; sala 4,5 × 5,5 m o más; estudio 3,0 × 3,3 m; ropas 2,0 × 2,5 m; hall 2,4 × 2,4 m. Proporción de cada espacio habitable entre 1:1 y 1:1,6; nada más alargado que 1:2.
+6. Modulación: coordenadas en múltiplos de 0,3 m; muros alineados entre bloques; las franjas de baños y clósets entre alcobas y corredor.
+7. Clima del Quindío (1.200 m, 18-28 °C, lluvioso): ventilación cruzada en sala y alcobas, aleros profundos en la fachada de vidrio, terraza cubierta junto al comedor, piscina con sol de la mañana.
+8. Antes de entregar, revisa tú mismo: que no queden huecos ni traslapes, que cada alcoba abra a la circulación, que cada baño tenga a quién servir, que no haya depósitos grandes de relleno, y que el área total quepa en el 30 %.
+
 PLANTA ESQUEMÁTICA (obligatoria): además de los bloques, reparte los ESPACIOS dentro de cada bloque "muro", como rectángulos en las mismas coordenadas (metros reales), que cubran el bloque completo sin traslaparse (una partición: cada punto del bloque pertenece a un solo espacio). Reglas:
 - Medidas mínimas: alcoba principal 3,6 × 3,6 m; alcoba 3,0 × 3,0 m; baño 1,6 × 2,4 m; vestier 1,6 × 2,0 m; cocina ancho ≥ 2,8 m; sala y comedor ancho ≥ 3,6 m; circulación entre 1,0 y 1,5 m de ancho (nunca más ancha: el resto es desperdicio); hall 2,0 × 2,0 m mínimo.
 - Toda alcoba abre a una circulación o al hall; todo baño toca su alcoba (los de alcoba) o una circulación (el social). Pon una circulación que toque todas las alcobas.
@@ -148,10 +158,12 @@ Deno.serve(async (req: Request) => {
   const { data: u, error: eU } = await sbUser.auth.getUser(jwt);
   if (eU || !u?.user) return json({ error: "La sesión no es válida o venció." }, 401);
   const usuario = u.user.id, correo = u.user.email || "";
-  /* una cuenta cualquiera de Auth no basta: tiene que estar en laureles_equipo */
+  /* una cuenta cualquiera de Auth no basta: tiene que estar en laureles_equipo, en el canal Century 21 */
   {
-    const { data: eq } = await createClient(url, servicio).from("laureles_equipo").select("usuario").eq("usuario", usuario).eq("activo", true).maybeSingle();
+    const { data: eq } = await createClient(url, servicio).from("laureles_equipo").select("usuario,canal").eq("usuario", usuario).eq("activo", true).maybeSingle();
     if (!eq) return json({ error: "Esta cuenta no es del equipo de Laureles." }, 403);
+    /* el diseño con IA es sólo para el equipo de Century 21 */
+    if (eq.canal !== "c21") return json({ error: "El diseño con IA es sólo para el equipo de Century 21." }, 403);
   }
 
   const sb = createClient(url, servicio);
@@ -246,7 +258,7 @@ Reglas:
       method: "POST",
       headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: MODELO, max_tokens: 16000, system: sistema(ficha), tools: [HERRAMIENTA], tool_choice: { type: "auto" },
-        thinking: { type: "between_tools" }, output_config: { effort: "medium" }, messages: m }),
+        thinking: { type: "between_tools" }, output_config: { effort: "high" }, messages: m }),
     });
     const j: any = await r.json().catch(() => ({}));
     return { r, j };
@@ -286,6 +298,53 @@ Reglas:
       if (bl.clase === "porche" && /carport|garaj|parq/i.test(String(bl.nombre || "")) && v0 > 8)
         out.push(`«${bl.nombre}» no está al frente (empieza en v=${v0.toFixed(1)} m): el garaje doble va junto al antejardín, desde v=0.`);
     }
+    /* --- revisión de la planta como la haría un arquitecto --- */
+    const N = (e: any) => ({ ...e, u0: Math.min(+e.u0, +e.u1), u1: Math.max(+e.u0, +e.u1), v0: Math.min(+e.v0, +e.v1), v1: Math.max(+e.v0, +e.v1), nivel: e.nivel ?? 1 });
+    const esp = (cfg?.espacios || []).map(N);
+    const muros = (cfg?.bloques || []).filter((b: any) => b.clase === "muro").map(N);
+    const area = (r: any) => (r.u1 - r.u0) * (r.v1 - r.v0);
+    const toca = (a: any, b: any) => {
+      if (a.nivel !== b.nivel) return false;
+      const eps = 0.06;
+      if (Math.abs(a.u1 - b.u0) < eps || Math.abs(b.u1 - a.u0) < eps) { if (Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0) >= 0.9) return true; }
+      if (Math.abs(a.v1 - b.v0) < eps || Math.abs(b.v1 - a.v0) < eps) { if (Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0) >= 0.9) return true; }
+      return false;
+    };
+    const de = (t: string[]) => esp.filter((e: any) => t.includes(e.tipo));
+    const vecinoDe = (e: any, t: string[]) => esp.some((x: any) => x !== e && t.includes(x.tipo) && toca(e, x));
+    const arq: string[] = [];
+    for (const a of de(["alcoba", "alcoba_principal"]))
+      if (!vecinoDe(a, ["circulacion", "hall"])) arq.push(`«${a.nombre}» no abre a ninguna circulación ni al hall (comparten menos de 0,9 m de muro).`);
+    for (const bn of de(["bano"]))
+      if (!vecinoDe(bn, ["alcoba", "alcoba_principal", "vestier", "circulacion", "hall"])) arq.push(`«${bn.nombre}» no toca ninguna alcoba, vestier, circulación ni el hall: no tiene a quién servir.`);
+    for (const p of de(["alcoba_principal"]))
+      if (!vecinoDe(p, ["bano"]) && !esp.some((v: any) => v.tipo === "vestier" && toca(p, v) && vecinoDe(v, ["bano"]))) arq.push(`«${p.nombre}» no tiene baño propio contiguo (directo o a través del vestier).`);
+    for (const k of de(["cocina"]))
+      if (!vecinoDe(k, ["comedor", "sala"])) arq.push(`«${k.nombre}» no toca el comedor ni la sala.`);
+    if (de(["alcoba", "alcoba_principal"]).length >= 2 && !de(["bano"]).some((bn: any) => vecinoDe(bn, ["hall", "circulacion", "comedor"]) ))
+      arq.push("Falta un baño social que abra al hall o a una circulación, cerca de la zona social.");
+    for (const h of de(["sala", "comedor", "cocina", "alcoba", "alcoba_principal", "estudio"])) {
+      const w = h.u1 - h.u0, l = h.v1 - h.v0, r = Math.max(w, l) / Math.max(0.1, Math.min(w, l));
+      if (r > 2.05) arq.push(`«${h.nombre}» es muy alargado (${w.toFixed(1)} × ${l.toFixed(1)} m, proporción 1:${r.toFixed(1)}); llévalo a 1:1,6 como máximo.`);
+    }
+    /* todo espacio habitable necesita una fachada (ventana): al menos 1,2 m sobre el borde de su bloque */
+    for (const h of de(["sala", "comedor", "cocina", "alcoba", "alcoba_principal", "estudio"])) {
+      const m = muros.find((b: any) => b.nivel === h.nivel && (h.u0 + h.u1) / 2 >= b.u0 && (h.u0 + h.u1) / 2 <= b.u1 && (h.v0 + h.v1) / 2 >= b.v0 && (h.v0 + h.v1) / 2 <= b.v1);
+      if (!m) continue;
+      const e = 0.06, fx = Math.min(h.u1, m.u1) - Math.max(h.u0, m.u0), fy = Math.min(h.v1, m.v1) - Math.max(h.v0, m.v0);
+      const fachada = ((Math.abs(h.v0 - m.v0) < e || Math.abs(h.v1 - m.v1) < e) && fx >= 1.2) || ((Math.abs(h.u0 - m.u0) < e || Math.abs(h.u1 - m.u1) < e) && fy >= 1.2);
+      if (!fachada) arq.push(`«${h.nombre}» quedó encerrado dentro del bloque «${m.nombre}», sin muro exterior para una ventana; todo espacio habitable va contra una fachada.`);
+    }
+    for (const r of de(["ropas"])) if (area(r) > 9) arq.push(`«${r.nombre}» mide ${Math.round(area(r))} m²; unas ropas van de 4 a 6 m².`);
+    const aCerr = muros.filter((m: any) => m.nivel === 1).reduce((s: number, m: any) => s + area(m), 0);
+    const aCirc = de(["circulacion"]).filter((e: any) => e.nivel === 1).reduce((s: number, e: any) => s + area(e), 0);
+    if (aCerr > 0 && aCirc / aCerr > 0.15) arq.push(`La circulación ocupa ${Math.round(100 * aCirc / aCerr)} % del área cerrada (${Math.round(aCirc)} m²); bájala a 12 % o menos con un solo corredor.`);
+    for (const m of muros) {
+      const dentro = esp.filter((e: any) => e.nivel === m.nivel && (e.u0 + e.u1) / 2 >= m.u0 && (e.u0 + e.u1) / 2 <= m.u1 && (e.v0 + e.v1) / 2 >= m.v0 && (e.v0 + e.v1) / 2 <= m.v1);
+      const libre = area(m) - dentro.reduce((s: number, e: any) => s + area(e), 0);
+      if (esp.length && libre > 2.5) arq.push(`En «${m.nombre}» quedan ${Math.round(libre)} m² sin asignar a ningún espacio.`);
+    }
+    out.push(...arq.slice(0, 8));
     for (const e of (cfg?.espacios || [])) {
       const vc = (+e.v0 + +e.v1) / 2;
       const ae = Math.abs((+e.u1 - +e.u0) * (+e.v1 - +e.v0));
@@ -296,14 +355,14 @@ Reglas:
     }
     return out;
   };
-  let corregido: string[] = [];
+  let corregido: string[] = [], pendientes: string[] = [];
   if (tu) {
     const pr = problemas(tu.input);
     if (pr.length) {
       try {
         const m3 = tuMsgs.concat([
           { role: "assistant", content: tuTurno.length ? tuTurno : [{ type: "tool_use", id: tu.id, name: tu.name, input: tu.input }] },
-          { role: "user", content: [{ type: "tool_result", tool_use_id: tu.id, content: "No cumple la norma de Laureles: " + pr.join(" ") + " Corrige la propuesta y entrégala otra vez con configurar_casa." }] },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: tu.id, content: "Revisión del arquitecto de Laureles (norma de la PH y calidad de la planta). Corrige TODO esto y entrega la propuesta completa otra vez con configurar_casa, manteniendo lo que ya estaba bien:\n- " + pr.join("\n- ") }] },
         ]);
         const { r, j } = await llamar(m3);
         if (r.ok) {
@@ -312,6 +371,7 @@ Reglas:
           if (t2 && problemas(t2.input).length < pr.length) { tu = t2; corregido = pr; }
         }
       } catch (_e) { /* se queda la primera versión; el sitio avisa */ }
+      pendientes = problemas(tu.input);
     }
   }
   if (!tu) {
@@ -324,6 +384,7 @@ Reglas:
   return json({
     config: tu.input,
     corregido,
+    pendientes,
     modelo: MODELO,
     ms: Date.now() - t0,
     uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA, mes: (nMes ?? 0) + 1, cupo_mes: CUPO_MES, tokens_entrada: ent, tokens_salida: sal },
