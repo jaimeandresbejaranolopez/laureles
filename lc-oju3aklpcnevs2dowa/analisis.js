@@ -768,6 +768,7 @@ function bloquesIA(n){
 /* alturas de cada clase en la propuesta; el piso alto arranca sobre el bloque de abajo */
 function altoBloqueIA(b, todos){
   if(b.clase!=="muro" && b.clase!=="porche") return 0.1;
+  if(b.nivel===-1) return 0;
   if(b.nivel!==2) return b.alto||3.4;
   const cu=(b.u0+b.u1)/2, cv=(b.v0+b.v1)/2;
   const bajo=(todos||[]).find(x=>x.clase==="muro"&&x.nivel!==2&&cu>=x.u0&&cu<=x.u1&&cv>=x.v0&&cv<=x.v1);
@@ -1689,7 +1690,10 @@ function bloque3D(n, W, H){
         const bajo=R.find(x=>x.clase==="muro"&&x.nivel!==2&&cu>=x.u0&&cu<=x.u1&&cv>=x.v0&&cv<=x.v1);
         return bajo?(bajo.alto||3.4):3.4; };
       R.slice().sort((a,b)=>(orden[a.clase]-orden[b.clase])||(a.nivel-b.nivel)).forEach(b=>{
-        if(b.clase==="muro"||b.clase==="porche"){
+        if(b.nivel===-1){
+          /* piso inferior: semienterrado, se insinúa con su caja como el nivel -1 de la Casa 30JB */
+          caraCaja(caras, XY, pr, fondo, b.u0, b.v0, b.u1, b.v1, z0-(b.alto||3.0), z0, "#5E7358", "#43533F", .55);
+        } else if(b.clase==="muro"||b.clase==="porche"){
           const za = b.nivel===2 ? z0+baseDe(b) : z0;
           const c1 = b.clase==="porche" ? "#CFC7B2" : (b.nivel===2 ? "#EFE8D8" : "#E4DCCA");
           caraCaja(caras, XY, pr, fondo, b.u0, b.v0, b.u1, b.v1, za, za+(b.alto||(b.nivel===2?3.0:3.4)), c1, "#A79C86", 1);
@@ -2172,7 +2176,7 @@ const ISO = (()=>{
       /* la casa propuesta con la IA: cada bloque con su altura y su clase; el
          piso alto arranca sobre el bloque de abajo; patio, deck y piscina son
          losas de 10 cm para que se lean en el suelo */
-      BI.forEach(b=>{
+      BI.filter(b=>b.nivel!==-1).forEach(b=>{
         const top=altoBloqueIA(b,BI);
         const bot=(b.nivel===2)?top-(b.alto||3.0):0;
         cuerpo(b.u0,b.v0,b.u1,b.v1, top, b.clase==="muro"?"casa":b.clase, null, bot);
@@ -3386,6 +3390,8 @@ function analisis(n){
       (casaIA(n) && (casaIA(n).espacios||[]).length
         ? '<h4 style="margin:18px 0 6px">'+TT("Planta esquemática de la casa propuesta","Schematic plan of the proposed house","Plan schématique de la maison proposée")+
           ' · '+TT("planta baja","ground floor","rez-de-chaussée")+'</h4>'+plantaEsquematicaSVG(n,1,860,560)+
+          ((casaIA(n).espacios||[]).some(e=>e.nivel===-1)
+            ? '<h4 style="margin:14px 0 6px">'+TT("Piso inferior (semienterrado, ladera abajo)","Lower floor (half-buried, downhill)","Niveau inférieur (semi-enterré)")+'</h4>'+plantaEsquematicaSVG(n,-1,860,560) : '')+
           ((casaIA(n).espacios||[]).some(e=>e.nivel===2)
             ? '<h4 style="margin:14px 0 6px">'+TT("Piso alto","Upper floor","Étage")+'</h4>'+plantaEsquematicaSVG(n,2,860,560) : '')+
           '<p class="p" style="margin-top:8px">'+TT("Muros, puertas y ventanas los pone el motor con reglas fijas (ventanales al fondo, que es la vista); la IA sólo repartió los espacios. Anteproyecto esquemático, no diseño ni licencia.",
@@ -5539,7 +5545,7 @@ function hojaPlantaPDF(n,L,A,V){
     "Schematic preliminary plan: the rooms laid out with the client, with walls, doors and windows placed by fixed rules of the site engine (large windows to the back, which is the view; bathrooms and laundry inward). Dimensions are real within the "+dec(K.L,1)+" × "+dec(K.Dc||K.A,1)+" m envelope. It is not an architectural design nor valid for a permit: it is the starting point for the project.",
     "Avant-projet schématique : les pièces réparties avec le client, avec murs, portes et fenêtres placés par des règles fixes du moteur du site. Ce n'est ni un projet architectural ni un document de permis."), M, y, W-2*M, 8.4, 11);
   y+=6;
-  const niveles=[1].concat((CI.espacios||[]).some(e=>e.nivel===2)?[2]:[]);
+  const niveles=[1].concat((CI.espacios||[]).some(e=>e.nivel===-1)?[-1]:[]).concat((CI.espacios||[]).some(e=>e.nivel===2)?[2]:[]).slice(0,2);
   const bw=W-2*M, bh=niveles.length===2?340:400;
   col([255,255,255]).rect(M,y,bw,bh); col(V.line,1).grosor(.6).rect(M,y,bw,bh,"S");
   const pt=PLANTA_ESQ.pintorPDF(P);
@@ -5549,7 +5555,7 @@ function hojaPlantaPDF(n,L,A,V){
     const Lx=K.L, Dy=K.Dc||K.A||28.4;
     const X0=M+i*anchoCada+(anchoCada-Lx*s)/2+8, Y0=y+18;
     P.guarda(); P.recorte([[M+i*anchoCada,y],[M+(i+1)*anchoCada,y],[M+(i+1)*anchoCada,y+bh],[M+i*anchoCada,y+bh]]);
-    col(V.gold).texto(M+i*anchoCada+10,y+12,(nv===2?TT("PISO ALTO","UPPER FLOOR","ÉTAGE"):TT("PLANTA BAJA","GROUND FLOOR","REZ-DE-CHAUSSÉE")),6.8,"F2",1.0);
+    col(V.gold).texto(M+i*anchoCada+10,y+12,(nv===2?TT("PISO ALTO","UPPER FLOOR","ÉTAGE"):nv===-1?TT("PISO INFERIOR","LOWER FLOOR","NIVEAU INFÉRIEUR"):TT("PLANTA BAJA","GROUND FLOOR","REZ-DE-CHAUSSÉE")),6.8,"F2",1.0);
     PLANTA_ESQ.dibujar(pt,CI,K,nv,X0,Y0,s,anchoCada,bh,{t:Math.max(5,Math.min(7.5,s*0.62))});
     P.recupera();
   });
@@ -5651,14 +5657,14 @@ function exportarDXF(n){
     const XY=(u,v)=>[K.o[0]+K.ux[0]*u+K.uv[0]*v, K.o[1]+K.ux[1]*u+K.uv[1]*v];
     const rect=(capa,b)=>poli(capa,[XY(b.u0,b.v0),XY(b.u1,b.v0),XY(b.u1,b.v1),XY(b.u0,b.v1)],true);
     (C.reales||[]).forEach(b=>{
-      const p2=(b.nivel||1)===2;
-      const capa={muro:p2?"CASA-P2-MUROS":"CASA-MUROS",porche:"CASA-CUBIERTO",patio:"CASA-PATIO",deck:"CASA-DECK",piscina:"CASA-PISCINA"}[b.clase]||"CASA-MUROS";
+      const p2=(b.nivel||1)===2, pi=b.nivel===-1;
+      const capa={muro:p2?"CASA-P2-MUROS":pi?"CASA-PI-MUROS":"CASA-MUROS",porche:"CASA-CUBIERTO",patio:"CASA-PATIO",deck:"CASA-DECK",piscina:"CASA-PISCINA"}[b.clase]||"CASA-MUROS";
       rect(capa,b);
-      texto("TEXTO", XY((b.u0+b.u1)/2,(b.v0+b.v1)/2), String(b.nombre)+(p2?" (P2)":"")+"  "+Math.round((b.u1-b.u0)*(b.v1-b.v0))+" m2", 0.45);
+      texto("TEXTO", XY((b.u0+b.u1)/2,(b.v0+b.v1)/2), String(b.nombre)+(p2?" (P2)":pi?" (PI)":"")+"  "+Math.round((b.u1-b.u0)*(b.v1-b.v0))+" m2", 0.45);
     });
-    [1,2].forEach(nv=>{
+    [1,-1,2].forEach(nv=>{
       const G=PLANTA_ESQ.armar(C,nv); if(!G.R.length) return;
-      const pre=nv===2?"CASA-P2-":"CASA-";
+      const pre=nv===2?"CASA-P2-":nv===-1?"CASA-PI-":"CASA-";
       G.R.forEach(e=>{ rect(pre+"ESPACIOS",e); texto(pre+"ESPACIOS", XY((e.u0+e.u1)/2,(e.v0+e.v1)/2), String(e.nombre)+"  "+Math.round(e.area)+" m2", 0.35); });
       const seg=(capa,h,ancho,off)=>{ /* tramo del vano sobre el muro, desplazado off perpendicular */
         if(h.axis==="u") linea(capa, XY(h.c-ancho/2,h.pos+(off||0)), XY(h.c+ancho/2,h.pos+(off||0)));
@@ -5777,7 +5783,7 @@ function hojaPropuestaPDF(n,L,A,V){
     col(COLOR_IA[b.clase]||[70,88,64]); P.rect(cx[0],y-6,6,6);
     col(V.ink); P.texto(cx[0]+10,y,String(b.nombre).slice(0,28),8.2,"F1");
     P.texto(cx[1],y,claseIAtxt(b.clase),8.2,"F1");
-    P.texto(cx[2],y,b.nivel===2?TT("Piso alto","Upper","Étage"):TT("Planta baja","Ground","RDC"),8.2,"F1");
+    P.texto(cx[2],y,b.nivel===2?TT("Piso alto","Upper","Étage"):b.nivel===-1?TT("Piso inferior","Lower","Inférieur"):TT("Planta baja","Ground","RDC"),8.2,"F1");
     P.texto(cx[3],y,dec(b.u1-b.u0,1)+" × "+dec(b.v1-b.v0,1)+(b.clase==="muro"||b.clase==="porche"?"  h "+dec(b.alto||3.4,1):""),8.2,"F1");
     P.textoD(cx[5],y,ent(b.area)+" m²",8.2,"F1");
     y+=6; col(V.line,1).grosor(.3).linea(M,y,W-M,y); y+=10;
@@ -5980,7 +5986,7 @@ function dibujarAbanicoPDF(P,V,L,A,casa,px0,py0,pw,ph,iFecha){
   if(BIa){
     const orden={patio:0,deck:1,piscina:2,porche:3,muro:4};
     BIa.slice().sort((a,b)=>(orden[a.clase]-orden[b.clase])||(a.nivel-b.nivel)).forEach(b=>{
-      if(b.nivel===2) return;
+      if(b.nivel===2||b.nivel===-1) return;
       col(COLOR_IA[b.clase]); P.poli(b.g.map(XY),"f");
       col([28,38,25],1).grosor(.5); P.poli(b.g.map(XY),"S");
     });
@@ -6175,10 +6181,11 @@ function dibujarPlantaPDF(P,V,L,A,casa,px0,py0,pw,ph){
     BIpdf.slice().sort((a,b)=>(orden[a.clase]-orden[b.clase])||(a.nivel-b.nivel)).forEach(b=>{
       const pts=b.g.map(XY);
       if(b.nivel===2){ col([244,242,234],1).grosor(.9).raya(2,1.5); P.poli(pts,"S"); P.raya(0); }
+      else if(b.nivel===-1){ col([67,83,63],1).grosor(.8).raya(1,1.5); P.poli(pts,"S"); P.raya(0); }
       else { col(COLOR_IA[b.clase]); P.poli(pts,"f"); col([28,38,25],1).grosor(.5); P.poli(pts,"S"); }
       const c=b.g.slice(0,-1).reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]), q=XY(c);
       const anchoDib=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);
-      const rot=String(b.nombre)+(b.nivel===2?" ^":"");
+      const rot=String(b.nombre)+(b.nivel===2?" ^":b.nivel===-1?" (inf.)":"");
       if((b.clase==="muro"||b.clase==="piscina"||b.clase==="porche") && PDFmin.ancho(rot,5.6,"F2") < anchoDib*0.9){
         col(b.clase==="muro"?[244,242,234]:[28,34,27]); P.textoC(q[0],q[1]+2,rot,5.6,"F2");
       }

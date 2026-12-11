@@ -801,8 +801,14 @@ const R3D = (()=>{
         prisma(quad(b.u0,b.v0,b.u1,b.v1,"muro"), za, za+H(b.alto||3.0), true);
       });
       cerrar([0.95,0.93,0.87,1.0]);
-      /* parapetos de todos los muros */
-      B.filter(b=>b.clase==="muro").forEach(b=>{
+      /* piso inferior (nivel -1): semienterrado contra la ladera, 3 m por
+         debajo del acceso; en piedra, como el zócalo de la norma de Laureles */
+      B.filter(b=>b.clase==="muro" && b.nivel===-1).forEach(b=>{
+        prisma(quad(b.u0,b.v0,b.u1,b.v1,"muro"), z0-H(b.alto||ENTRE_NIV), z0+H(0.02), true);
+      });
+      cerrar([0.56,0.50,0.42,1.0]);
+      /* parapetos de los muros que asoman (el piso inferior no lleva) */
+      B.filter(b=>b.clase==="muro" && b.nivel!==-1).forEach(b=>{
         const e=0.30, za = (b.nivel===2) ? z0+H(baseDe(b)) : z0, top = za+H(b.alto||(b.nivel===2?3.0:3.4));
         [[b.u0,b.v0,b.u1,b.v0+e],[b.u0,b.v1-e,b.u1,b.v1],[b.u0,b.v0,b.u0+e,b.v1],[b.u1-e,b.v0,b.u1,b.v1]]
           .forEach(q=>prisma(quad(q[0],q[1],q[2],q[3],"muro"), top, top+H(PARAPETO), true));
@@ -920,10 +926,10 @@ const R3D = (()=>{
     /* --- 8. la sombra sobre el terreno --- */
     const alt=SOLPOS?SOLPOS.alt:60, azm=SOLPOS?SOLPOS.az:120;
     /* con casa de IA la sombra sale de SUS bloques y de su altura mayor */
-    const BL_SOMBRA = CI ? CI.bloques.filter(b=>b.clase==="muro"||b.clase==="porche")
+    const BL_SOMBRA = CI ? CI.bloques.filter(b=>(b.clase==="muro"||b.clase==="porche") && b.nivel!==-1)
                                .map(b=>[b.nombre,b.u0,b.v0,b.u1,b.v1,b.alto||3.4,b.clase])
                          : BLOQUES;
-    const ALT_SOMBRA = CI ? Math.max(3.4, ...CI.bloques.filter(b=>b.clase==="muro")
+    const ALT_SOMBRA = CI ? Math.max(3.4, ...CI.bloques.filter(b=>b.clase==="muro" && b.nivel!==-1)
                                .map(b=>(b.nivel===2?3.4:0)+(b.alto||3.4))) : ALTURA_CASA;
     if(alt>2){
       const Lp=ALT_SOMBRA/Math.tan(alt*Math.PI/180);

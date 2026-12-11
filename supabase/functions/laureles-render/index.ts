@@ -2,17 +2,22 @@
    laureles-render — "así se vería": render ilustrativo de la casa propuesta
    -----------------------------------------------------------------------------
    Recibe la CAPTURA del 3D del sitio (la casa de bloques implantada en el
-   terreno medido, a escala real) y se la pasa a un modelo de imagen de Google
-   (Gemini, "Nano Banana") para que la vista como una fotografía, conservando
-   la volumetría. La imagen queda en Storage (bucket laureles-renders) y la URL
-   en la propuesta (laureles_ia_casas.render_url).
+   terreno medido, a escala real) y se la pasa a un modelo de imagen para que la
+   vista como una fotografía, conservando la volumetría. Hay dos proveedores:
+     · Google Gemini ("Nano Banana")      secreto GEMINI_API_KEY_LAURELES
+     · OpenAI (ChatGPT, gpt-image)         secreto OPENAI_API_KEY_LAURELES
+   Se usa el que tenga llave; si están las dos, primero el de
+   LAURELES_RENDER_PROVEEDOR ("openai" por defecto) y, si falla, el otro.
+   La imagen queda en Storage (bucket laureles-renders) y la URL en la
+   propuesta (laureles_ia_casas.render_url).
 
-   Secretos:
-     GEMINI_API_KEY_LAURELES   obligatoria
-     LAURELES_RENDER_MODELO    opcional, por defecto "gemini-3.1-flash-image"
-     LAURELES_RENDER_CUPO_DIA  opcional, renders por persona y día (15)
-     LAURELES_RENDER_CUPO_MES  opcional, renders del proyecto por mes (300)
-     LAURELES_RENDER_ESTILO    opcional, reemplaza las premisas del lenguaje arquitectónico
+   Secretos opcionales:
+     LAURELES_RENDER_PROVEEDOR      "openai" (defecto) o "gemini"
+     LAURELES_RENDER_MODELO         Gemini, por defecto "gemini-3.1-flash-image"
+     LAURELES_RENDER_OPENAI_MODELO  OpenAI, por defecto "gpt-image-2.5-sunburst"
+     LAURELES_RENDER_CUPO_DIA       renders por persona y día (15)
+     LAURELES_RENDER_CUPO_MES       renders del proyecto por mes (300)
+     LAURELES_RENDER_ESTILO_V2      reemplaza la norma arquitectónica de abajo
    ============================================================================= */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -25,35 +30,46 @@ const CORS = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const MODELO = Deno.env.get("LAURELES_RENDER_MODELO") || "gemini-3.1-flash-image";
+const MODELO_G = Deno.env.get("LAURELES_RENDER_MODELO") || "gemini-3.1-flash-image";
+const MODELO_O = Deno.env.get("LAURELES_RENDER_OPENAI_MODELO") || "gpt-image-2.5-sunburst";
 const CUPO_DIA = +(Deno.env.get("LAURELES_RENDER_CUPO_DIA") || 15);
 const CUPO_MES = +(Deno.env.get("LAURELES_RENDER_CUPO_MES") || 300);
 
 /* -----------------------------------------------------------------------
-   EL LENGUAJE ARQUITECTÓNICO DE LAURELES (premisas fijas, como el manual de
-   una PH): todos los renders salen con este mismo lenguaje, sea cual sea la
-   casa que el cliente arme. Nace de la Casa 30JB (cubiertas planas con
-   parapeto, el arco de acceso a doble altura, patio interior, lamas) llevada
-   a una arquitectura brutalista de materiales naturales: concreto a la
-   vista, acero negro, vidrio, piedra local y teca. Se puede afinar sin
-   redesplegar con el secreto LAURELES_RENDER_ESTILO (reemplaza este texto).
+   NORMA ARQUITECTÓNICA DE LAURELES (propiedad horizontal), dic-2026.
+   Sale de las fachadas de referencia que escogió la gerencia: prismas de
+   concreto a la vista, un volumen social de doble altura en vidrio y acero
+   negro, paños de piedra del río, pérgola de madera para el carport, jardín
+   tropical. Un solo piso hacia arriba, 6 m máximo con parapeto; piso
+   inferior sólo ladera abajo, nunca pisos en altura.
    ----------------------------------------------------------------------- */
-const ESTILO_LAURELES = Deno.env.get("LAURELES_RENDER_ESTILO") || `
-ARCHITECTURAL LANGUAGE (mandatory, identical in every image):
-- Volumes: pure prisms with flat roofs and thin parapets; one taller double-height entrance volume with a semicircular concrete arch (the signature of the project); strong horizontality; cantilevered slabs of 1.5-2.5 m shading the terraces; an inner patio with a single tree.
-- Materials, closed palette: board-formed exposed concrete (warm grey, wood-grain texture) for the main walls and slabs; matte black steel for window frames, pergolas, railings and the carport structure; floor-to-ceiling clear glass towards the back and the view; local river stone in plinths, retaining walls and the pool coping; teak wood in decks, terrace ceilings and sun louvers; gravel and lawn.
-- Colors: concrete grey, black steel, honey teak, deep green landscape. NO white stucco, NO clay roof tiles, NO pitched roofs, NO ceramic cladding, NO bright colors, NO PVC, NO ornamental mouldings.
-- Openings: large floor-to-ceiling glazing towards the back and the view; the street facade is closed and massive with few high slot windows; wooden or steel louvers on the west side for sun control.
-- Pool: infinity edge towards the view, dark grey lining (green-blue water), stone coping, teak deck flush with the social floor level.
-- Ground: the house sits on a platform; concrete or stone retaining walls; exterior stone stairs; gardens with yellow guayacán trees, palms, coffee plants and heliconias; hedges instead of fences.
-- Light and camera: late afternoon (16:30), long soft shadows, warm interior light through the glass; the camera and framing of the input image are kept exactly.
+const ESTILO_LAURELES = Deno.env.get("LAURELES_RENDER_ESTILO_V2") || `
+ARCHITECTURAL CODE OF LAURELES CAMPESTRE (mandatory, identical in every image):
+- Storeys and height: ONE single storey above the access level. Never add an upper floor, a mezzanine, a roof room or a roof terrace with railings. Total height including the parapet is at most 6 m; only the social volume may be double-height (5 to 5.6 m) with a clerestory band of glass on top.
+- Lower floor: only when stated below. It is half-buried into the slope on the downhill side, under the terrace of the main floor, with a dry-laid river-stone facade and floor-to-ceiling glass. The house steps DOWN the hill, never up.
+- Volumes: pure rectangular prisms with flat roofs, thin black steel fascias and slim overhangs, strong horizontality. On large lots the house opens into single-storey pavilions joined by a corridor, with gardens and courtyards between them.
+- Materials, closed palette: board-formed exposed concrete (light warm grey, horizontal formwork marks) for the closed volumes facing the street and the sides; large panels of local rustic river stone (rounded grey and ochre stones) on one volume and on the plinths; floor-to-ceiling glazing with black steel mullions on the social volume; warm wood ceilings and a pivoting wood entrance door. A warm sand mineral plaster (never white) is allowed only on secondary volumes.
+- Carport: flat pergola of wood slats on black steel posts at the front, next to the access, over concrete-grass pavers.
+- Access: a straight path of large concrete slabs with grass joints from the street to the glass volume.
+- Landscape: lush tropical gardens (heliconias, elephant ears, bromeliads, agaves, palms), boulders, lawn, yellow and pink guayacán trees, coffee plants and guadua bamboo; hedges instead of fences.
+- Pool, if present: rectangular, at the back towards the view, infinity edge, river-stone retaining wall, wooden deck.
+- Slopes: river-stone retaining walls and stone stairs.
+- Colors: concrete grey, river stone, black steel, honey wood, deep greens. NO white boxes, NO clay roof tiles, NO pitched roofs, NO ceramic cladding, NO bright colors, NO arches, NO classical columns, NO balusters.
+- Light: late afternoon golden light (16:30), long soft shadows, warm interior light through the glass, the Cordillera Central mountains in the background.
 `.trim();
 
 function promptRender(f: any, extra: string): string {
   const vista = f?.vista_hacia ? `The main view of the lot is towards the ${f.vista_hacia}.` : "";
-  return `Turn this 3D massing image into a photorealistic architectural rendering, keeping EXACTLY the same camera, the same position, proportions, number of storeys and footprint of every volume, the pool and the deck. Do not add, move or remove buildings. No text, no logos, no people in the foreground. Setting: the Colombian coffee region (Eje Cafetero, Quindío), the Cordillera Central mountains in the background. ${vista}
+  const c = f?.casa || {};
+  const casa = [
+    c.doble_altura ? "The tallest volume is the double-height glass social volume." : "",
+    c.piso_inferior ? "This house HAS a half-buried lower floor on the downhill side (not visible in the massing): show its river-stone and glass facade below the main floor terrace." : "This house has NO lower floor and NO upper floor: single storey only.",
+    c.carport ? "The low flat slab at the front is the wood-slat pergola carport." : "",
+    c.piscina ? "The blue rectangle is the pool." : "",
+  ].filter(Boolean).join(" ");
+  return `Turn this 3D massing image into a photorealistic architectural rendering, keeping EXACTLY the same camera, the same position, proportions, number of storeys and footprint of every volume, the pool and the deck. Do not add, move or remove buildings. No text, no logos, no people in the foreground. Setting: the Colombian coffee region (Eje Cafetero, Quindío). ${vista} ${casa}
 ${ESTILO_LAURELES}
-${extra ? "Client wishes (only where they do not contradict the architectural language above): " + extra : ""}`.trim();
+${extra ? "Client wishes (only where they do not contradict the architectural code above): " + extra : ""}`.trim();
 }
 
 /* busca la imagen en cualquier forma de respuesta */
@@ -71,11 +87,56 @@ function buscarImagen(o: any, prof = 0): { data: string; mime: string } | null {
   return null;
 }
 
+type Res = { salida: { data: string; mime: string } | null; detalle: string; modelo: string };
+
+async function conGemini(llave: string, prompt: string, mime: string, data: string): Promise<Res> {
+  let detalle = "";
+  /* 1. Interactions API */
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST", headers: { "x-goog-api-key": llave, "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELO_G, input: [{ type: "text", text: prompt }, { type: "image", mime_type: mime, data }],
+        response_format: { type: "image", mime_type: "image/jpeg", aspect_ratio: "16:9", image_size: "2K" } }),
+    });
+    const j: any = await r.json().catch(() => ({}));
+    if (r.ok) { const s = buscarImagen(j); if (s) return { salida: s, detalle: "", modelo: "gemini:" + MODELO_G }; detalle = "interactions sin imagen"; }
+    else detalle = "interactions " + r.status + " " + (j?.error?.message || "").slice(0, 200);
+  } catch (e) { detalle = "interactions: " + String(e).slice(0, 200); }
+  /* 2. generateContent */
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO_G}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": llave, "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }],
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "16:9", imageSize: "2K" } } }),
+    });
+    const j: any = await r.json().catch(() => ({}));
+    if (r.ok) { const s = buscarImagen(j); if (s) return { salida: s, detalle: "", modelo: "gemini:" + MODELO_G }; detalle += " | generateContent sin imagen"; }
+    else detalle += " | generateContent " + r.status + " " + (j?.error?.message || "").slice(0, 200);
+  } catch (e) { detalle += " | generateContent: " + String(e).slice(0, 200); }
+  return { salida: null, detalle: "Gemini: " + detalle, modelo: "gemini:" + MODELO_G };
+}
+
+/* OpenAI Image API, edición con imagen de referencia (POST /v1/images/edits, cuerpo JSON) */
+async function conOpenAI(llave: string, prompt: string, mime: string, data: string): Promise<Res> {
+  try {
+    const r = await fetch("https://api.openai.com/v1/images/edits", {
+      method: "POST", headers: { "Authorization": `Bearer ${llave}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELO_O, images: [{ image_url: `data:${mime};base64,${data}` }], prompt,
+        size: "1536x864", quality: "high", output_format: "jpeg", n: 1 }),
+    });
+    const j: any = await r.json().catch(() => ({}));
+    const b64 = j?.data?.[0]?.b64_json;
+    if (r.ok && typeof b64 === "string" && b64.length > 1000) return { salida: { data: b64, mime: "image/jpeg" }, detalle: "", modelo: "openai:" + MODELO_O };
+    return { salida: null, detalle: "OpenAI: " + r.status + " " + (j?.error?.message || "sin imagen").slice(0, 220), modelo: "openai:" + MODELO_O };
+  } catch (e) { return { salida: null, detalle: "OpenAI: " + String(e).slice(0, 200), modelo: "openai:" + MODELO_O }; }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Sólo POST" }, 405);
-  const llave = Deno.env.get("GEMINI_API_KEY_LAURELES");
-  if (!llave) return json({ error: "Falta el secreto GEMINI_API_KEY_LAURELES en Supabase." }, 500);
+  const kG = Deno.env.get("GEMINI_API_KEY_LAURELES") || "";
+  const kO = Deno.env.get("OPENAI_API_KEY_LAURELES") || "";
+  if (!kG && !kO) return json({ error: "Falta la llave de imágenes en Supabase (GEMINI_API_KEY_LAURELES u OPENAI_API_KEY_LAURELES)." }, 500);
 
   const auth = req.headers.get("Authorization") || "";
   const jwt = auth.replace(/^Bearer\s+/i, "");
@@ -94,9 +155,10 @@ Deno.serve(async (req: Request) => {
   const sb = createClient(url, servicio);
   const hoy = new Date(); hoy.setUTCHours(0, 0, 0, 0);
   const mes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
+  const deImagen = "modelo.like.gemini%,modelo.like.openai%";
   const [{ count: nDia }, { count: nMes }] = await Promise.all([
-    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).eq("usuario", usuario).like("modelo", "gemini%").gte("creado", hoy.toISOString()),
-    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).like("modelo", "gemini%").gte("creado", mes.toISOString()),
+    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).eq("usuario", usuario).eq("ok", true).or(deImagen).gte("creado", hoy.toISOString()),
+    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).eq("ok", true).or(deImagen).gte("creado", mes.toISOString()),
   ]);
   if ((nDia ?? 0) >= CUPO_DIA) return json({ error: `Llegaste al cupo de ${CUPO_DIA} renders por día.` }, 429);
   if ((nMes ?? 0) >= CUPO_MES) return json({ error: `El proyecto llegó al tope de ${CUPO_MES} renders este mes.` }, 429);
@@ -112,47 +174,33 @@ Deno.serve(async (req: Request) => {
   const extra = String(b.extra || "").slice(0, 600);
   const prompt = promptRender(b.ficha || {}, extra);
 
+  /* orden de proveedores (los intentos fallidos no gastan cupo) */
+  const pref = (Deno.env.get("LAURELES_RENDER_PROVEEDOR") || "openai").toLowerCase();
+  const orden: ("gemini" | "openai")[] = pref === "gemini" ? ["gemini", "openai"] : ["openai", "gemini"];
   const t0 = Date.now();
-  let salida: { data: string; mime: string } | null = null, via = "", detalle = "";
-  /* 1. Interactions API (la documentada hoy) */
-  try {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST", headers: { "x-goog-api-key": llave, "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO, input: [{ type: "text", text: prompt }, { type: "image", mime_type: mime, data }],
-        response_format: { type: "image", mime_type: "image/jpeg", aspect_ratio: "16:9", image_size: "2K" } }),
-    });
-    const j: any = await r.json().catch(() => ({}));
-    if (r.ok) { salida = buscarImagen(j); via = "interactions"; if (!salida) detalle = "interactions sin imagen"; }
-    else detalle = "interactions " + r.status + " " + (j?.error?.message || "").slice(0, 200);
-  } catch (e) { detalle = "interactions: " + String(e).slice(0, 200); }
-  /* 2. generateContent, por si el proyecto/clave no tiene la otra */
-  if (!salida) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, {
-        method: "POST", headers: { "x-goog-api-key": llave, "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }],
-          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "16:9", imageSize: "2K" } } }),
-      });
-      const j: any = await r.json().catch(() => ({}));
-      if (r.ok) { salida = buscarImagen(j); via = "generateContent"; if (!salida) detalle += " | generateContent sin imagen"; }
-      else detalle += " | generateContent " + r.status + " " + (j?.error?.message || "").slice(0, 200);
-    } catch (e) { detalle += " | generateContent: " + String(e).slice(0, 200); }
+  let res: Res | null = null; const fallas: string[] = [];
+  for (const p of orden) {
+    if (p === "gemini" && !kG) continue;
+    if (p === "openai" && !kO) continue;
+    const r = p === "gemini" ? await conGemini(kG, prompt, mime, data) : await conOpenAI(kO, prompt, mime, data);
+    if (r.salida) { res = r; break; }
+    fallas.push(r.detalle);
+    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: r.modelo, ok: false, error: r.detalle.slice(0, 300) });
   }
-  if (!salida) {
-    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: "gemini:" + MODELO, ok: false, error: detalle.slice(0, 300) });
-    return json({ error: "Gemini no devolvió imagen. " + detalle }, 502);
-  }
-  /* 3. a Storage */
+  if (!res || !res.salida) return json({ error: "No salió imagen. " + fallas.join(" || ") }, 502);
+
+  /* a Storage */
+  const salida = res.salida;
   const bytes = Uint8Array.from(atob(salida.data), c => c.charCodeAt(0));
   const ext = salida.mime.includes("png") ? "png" : salida.mime.includes("webp") ? "webp" : "jpg";
   const ruta = `lote-${lote}/${Date.now()}-${usuario.slice(0, 8)}.${ext}`;
   const up = await sb.storage.from("laureles-renders").upload(ruta, bytes, { contentType: salida.mime, upsert: false });
   if (up.error) {
-    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: "gemini:" + MODELO, ok: false, error: "storage: " + up.error.message.slice(0, 250) });
+    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: res.modelo, ok: false, error: "storage: " + up.error.message.slice(0, 250) });
     return json({ error: "No se pudo guardar el render: " + up.error.message }, 500);
   }
   const pub = sb.storage.from("laureles-renders").getPublicUrl(ruta).data.publicUrl;
   if (casaId) await sb.from("laureles_ia_casas").update({ render_url: pub, render_prompt: prompt }).eq("id", casaId);
-  await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: "gemini:" + MODELO, ok: true });
-  return json({ url: pub, via, modelo: MODELO, ms: Date.now() - t0, mime: salida.mime, uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA } });
+  await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: res.modelo, ok: true });
+  return json({ url: pub, modelo: res.modelo, ms: Date.now() - t0, mime: salida.mime, uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA } });
 });

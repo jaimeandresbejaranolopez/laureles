@@ -18,11 +18,16 @@ const R3D = window.__R3D;
 if(!R3D || typeof window.pintarFicha!=="function") return;
 
 const REF_W = 22.4, REF_D = 28.4;                 /* marco de referencia de CASA30 */
+/* NORMA DE LAURELES (propiedad horizontal): un solo piso sobre el acceso; la
+   casa entera, con su parapeto, no pasa de 6,00 m; donde el lote baja en
+   ladera puede haber un piso inferior semienterrado, nunca pisos en altura. */
+const ALTURA_MAX = 6.00, PARAPETO_M = 0.35, ALTO_MAX = ALTURA_MAX - PARAPETO_M, ALTO_INF = 3.00;
 const idioma = ()=>{ try{ return window.ANALISIS && ANALISIS.lang ? ANALISIS.lang() : "es"; }catch(e){ return "es"; } };
 const tt = (es,en,fr)=>{ const l=idioma(); return l==="en"?(en||es):l==="fr"?(fr||en||es):es; };
 const esc = s=>String(s==null?"":s).replace(/[<>&"]/g, c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
 const ent = n=>Math.round(n).toLocaleString("es-CO");
 const dec1 = n=>(Math.round(n*10)/10).toLocaleString("es-CO",{minimumFractionDigits:1,maximumFractionDigits:1});
+const dec2 = n=>(Math.round(n*100)/100).toLocaleString("es-CO",{minimumFractionDigits:2,maximumFractionDigits:2});
 
 /* ------------------------------ estilos ------------------------------- */
 const est = document.createElement("style");
@@ -110,6 +115,11 @@ function fichaReal(n){
     cota_acceso_msnm: K.z,
     frente_m: p.frente_m, fondo_m: p.fondo_m, esquina: !!p.esquina,
     implantacion: K.mod==="2p" ? "dos niveles escalonados ladera abajo" : "una plataforma",
+    /* norma de la PH: un solo piso hacia arriba, 6 m con parapeto; el piso
+       inferior sólo donde el análisis ya implanta dos niveles ladera abajo */
+    altura_maxima_m: ALTURA_MAX,
+    permite_piso_inferior: !!(K.mod==="2p" && K.zm!=null),
+    cota_piso_inferior_msnm: (K.mod==="2p" && K.zm!=null) ? K.zm : null,
     banqueo: { corte_m3: K.co, lleno_m3: K.ll }
   };
 }
@@ -130,15 +140,34 @@ function validar(cfg, f){
     [u0,u1,v0,v1]=c;
     if(u1-u0<0.5||v1-v0<0.5) return;
     const cls = ["muro","porche","patio","deck","piscina"].indexOf(b.clase)>=0 ? b.clase : "muro";
-    const nivel = b.nivel===2 ? 2 : 1;
-    let alto = +b.alto; if(!isFinite(alto)||alto<=0) alto = cls==="muro"?(nivel===2?3.0:3.4):cls==="porche"?3.2:0;
-    if(cls==="muro") alto=Math.min(5.0,Math.max(2.4,alto));
+    const nv = +b.nivel;
+    if(nv>=2){ adv.push(tt("«"+b.nombre+"» venía como piso alto y se quitó: en Laureles las casas son de un piso hacia arriba.",
+                           "“"+b.nombre+"” came as an upper floor and was removed: Laureles houses are single-storey upwards.")); return; }
+    let nivel = nv===-1 ? -1 : 1;
+    if(nivel===-1 && !f.permite_piso_inferior){ adv.push(tt("«"+b.nombre+"» venía en piso inferior y se quitó: este lote no arranca en ladera, no admite piso inferior.",
+                           "“"+b.nombre+"” came as a lower floor and was removed: this lot does not allow one.")); return; }
+    if(nivel===-1 && cls!=="muro") nivel = 1;
+    let alto = +b.alto; if(!isFinite(alto)||alto<=0) alto = cls==="muro"?3.4:cls==="porche"?3.2:0;
+    if(cls==="muro"||cls==="porche"){
+      if(alto>ALTO_MAX+0.01) adv.push(tt("«"+b.nombre+"» pedía "+dec1(alto)+" m y se bajó a "+dec2(ALTO_MAX)+" m: con el parapeto de "+dec2(PARAPETO_M)+" m la casa no pasa de "+dec2(ALTURA_MAX)+" m.",
+                                      "“"+b.nombre+"” asked "+dec1(alto)+" m and was lowered to "+dec1(ALTO_MAX)+" m (6 m cap with parapet)."));
+      alto=Math.min(ALTO_MAX,Math.max(2.4,alto));
+    }
+    if(nivel===-1) alto=ALTO_INF;
     bl.push({nombre:String(b.nombre||cls).slice(0,40),u0,v0,u1,v1,alto,clase:cls,nivel});
   });
-  /* traslapes en planta baja (aviso, no veto: el volumen se dibuja igual) */
-  const n1 = bl.filter(b=>b.nivel===1 && b.clase!=="patio" && b.clase!=="deck");
-  for(let i=0;i<n1.length;i++) for(let j=i+1;j<n1.length;j++){
-    const a=n1[i], b=n1[j];
+  /* el piso inferior va debajo de algo del nivel de acceso (casa, cubierto o terraza) */
+  bl.filter(b=>b.nivel===-1).forEach(b=>{
+    const cu=(b.u0+b.u1)/2, cv=(b.v0+b.v1)/2;
+    if(!bl.some(x=>x.nivel===1&&x.clase!=="piscina"&&cu>=x.u0&&cu<=x.u1&&cv>=x.v0&&cv<=x.v1))
+      adv.push(tt("«"+b.nombre+"» (piso inferior) no queda debajo de la casa ni de una terraza.",
+                  "“"+b.nombre+"” (lower floor) is not under the house or a terrace."));
+  });
+  /* traslapes en cada nivel (aviso, no veto: el volumen se dibuja igual) */
+  const pares = [];
+  [1,-1].forEach(nv=>{ const g=bl.filter(b=>b.nivel===nv && b.clase!=="patio" && b.clase!=="deck");
+    for(let i=0;i<g.length;i++) for(let j=i+1;j<g.length;j++) pares.push([g[i],g[j]]); });
+  for(const [a,b] of pares){
     const w=Math.min(a.u1,b.u1)-Math.max(a.u0,b.u0), h=Math.min(a.v1,b.v1)-Math.max(a.v0,b.v0);
     if(w>0.3&&h>0.3) adv.push(tt("«"+a.nombre+"» y «"+b.nombre+"» se traslapan "+dec1(w*h)+" m².",
                                  "“"+a.nombre+"” and “"+b.nombre+"” overlap by "+dec1(w*h)+" m²."));
@@ -167,7 +196,7 @@ function validar(cfg, f){
     let u0=+e.u0,u1=+e.u1,v0=+e.v0,v1=+e.v1;
     if(!isFinite(u0+u1+v0+v1)) return;
     if(u0>u1)[u0,u1]=[u1,u0]; if(v0>v1)[v0,v1]=[v1,v0];
-    const nivel = e.nivel===2 ? 2 : 1;
+    const nivel = +e.nivel===-1 ? -1 : +e.nivel>=2 ? 2 : 1;
     /* el bloque que más lo contiene */
     let mejor=null, ab=0;
     muros.filter(m=>m.nivel===nivel).forEach(m=>{
@@ -200,10 +229,11 @@ function validar(cfg, f){
   const construida = bl.filter(b=>b.clase==="muro"||b.clase==="porche").reduce((s,b)=>s+area(b),0);
   const huella = bl.filter(b=>b.nivel===1&&(b.clase==="muro"||b.clase==="porche")).reduce((s,b)=>s+area(b),0);
   const piscina = bl.filter(b=>b.clase==="piscina").reduce((s,b)=>s+area(b),0);
-  const pisos = bl.some(b=>b.nivel===2) ? 2 : 1;
+  const inferior = bl.some(b=>b.nivel===-1);
+  const pisos = inferior ? 2 : 1;
   const escU = L/REF_W, escV = D/REF_D;
   const ref = bl.map(b=>Object.assign({},b,{u0:b.u0/escU,u1:b.u1/escU,v0:b.v0/escV,v1:b.v1/escV}));
-  return {bloques:bl, ref, espacios:esp, construida, huella, piscina, pisos, cap, excede:Math.max(0,construida-cap), adv};
+  return {bloques:bl, ref, espacios:esp, construida, huella, piscina, pisos, inferior, cap, excede:Math.max(0,construida-cap), adv};
 }
 
 function aplicar(n, val, conv){
@@ -308,9 +338,14 @@ async function renderizar(){
     const t=(typeof ROL!=="undefined")?await ROL.token():null;
     if(!t) throw new Error(tt("Hace falta una sesión de administrador.","An administrator session is required."));
     const extra=(conversacion.filter(m=>m.rol==="usuario").map(m=>m.texto).join(" · ")).slice(0,500);
+    /* lo que la captura no deja ver: el piso inferior queda enterrado en el 3D */
+    const reales=C.reales||[], fr=fichaReal(lote)||{};
+    fr.casa = { piso_inferior: reales.some(b=>b.nivel===-1),
+                doble_altura: reales.some(b=>b.clase==="muro"&&b.nivel!==-1&&(b.alto||0)>=4.9),
+                piscina: reales.some(b=>b.clase==="piscina"), carport: reales.some(b=>b.clase==="porche") };
     const r=await fetch(base()+"/functions/v1/laureles-render",{ method:"POST",
       headers:{ "apikey":CFGp().supabaseKey, "Authorization":"Bearer "+t, "Content-Type":"application/json" },
-      body:JSON.stringify({ lote, casa_id:C.id||null, imagen:img, ficha:fichaReal(lote), extra }) });
+      body:JSON.stringify({ lote, casa_id:C.id||null, imagen:img, ficha:fr, extra }) });
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||(r.status+" "+r.statusText));
     mostrarRender(j.url, esp);
@@ -335,7 +370,7 @@ function pintar(){
     '<span class="lote">'+tt("Lote","Lot","Lot")+' '+lote+'</span><button id="iaCerrar" aria-label="Cerrar">&times;</button></div>'+
     '<div class="hilo" id="iaHilo"></div>'+
     '<div class="chips" id="iaChips">'+
-      ['Un piso, tres alcobas, sala con vista y piscina','Dos pisos, estudio arriba mirando a la cordillera','Casa pequeña de un piso, sin piscina, carport doble','Hazla más pequeña']
+      ['Un piso, tres alcobas, sala con vista y piscina','Sala en doble altura, estudio mirando a la cordillera','Alcobas de huéspedes en el piso inferior, si el lote lo permite','Casa pequeña, sin piscina, carport doble','Hazla más pequeña']
         .map(c=>'<button type="button">'+c+'</button>').join('')+'</div>'+
     '<form id="iaForm"><textarea id="iaTxt" placeholder="'+tt("Describe la casa que quiere el cliente…","Describe the house the client wants…")+'"></textarea>'+
     '<button type="submit" id="iaEnviar">'+tt("Proponer","Propose","Proposer")+'</button></form>'+
@@ -351,7 +386,8 @@ function pintar(){
   const f = fichaReal(lote);
   if(f) burbuja("ia", tt("Lote "+lote+": "+ent(f.area_util_m2)+" m² útiles, hasta "+ent(f.construible_30pct_m2)+
       " m² construibles (30 %). La casa cabe en una envolvente de "+dec1(f.envolvente_m.L)+" × "+dec1(f.envolvente_m.Dc)+
-      " m; pendiente "+f.pendiente+", vista hacia el "+f.vista_hacia+". Dime qué quiere el cliente.",
+      " m; pendiente "+f.pendiente+", vista hacia el "+f.vista_hacia+". Norma: un piso, hasta "+dec1(ALTURA_MAX)+" m"+
+      (f.permite_piso_inferior?"; este lote admite piso inferior ladera abajo":"; este lote no admite piso inferior")+". Dime qué quiere el cliente.",
       "Lot "+lote+": "+ent(f.area_util_m2)+" m² usable, up to "+ent(f.construible_30pct_m2)+" m² buildable (30%). Envelope "+
       dec1(f.envolvente_m.L)+" × "+dec1(f.envolvente_m.Dc)+" m; slope "+f.pendiente+", view to the "+f.vista_hacia+". Tell me what the client wants."));
   else burbuja("err", tt("Este lote se implanta en bancales (como el 48, 65, 83, 84 y 86): el configurador v1 sólo cubre los 81 lotes de una plataforma.",
@@ -369,7 +405,7 @@ function tarjeta(val, cfg){
     '<div class="cifras">'+
       '<div class="'+(mal?"mal":"bien")+'"><b>'+ent(val.construida)+' m²</b><small>'+tt("construidos","built")+'</small></div>'+
       '<div><b>'+ent(val.cap)+' m²</b><small>'+tt("tope 30 %","30 % cap")+'</small></div>'+
-      '<div><b>'+(val.pisos)+(val.espacios&&val.espacios.length?' · '+val.espacios.length:'')+'</b><small>'+(val.espacios&&val.espacios.length?tt("pisos · espacios","floors · rooms"):tt("pisos","floors"))+(val.piscina?' · '+tt("piscina","pool")+' '+ent(val.piscina)+' m²':'')+'</small></div>'+
+      '<div><b>'+(val.inferior?tt("1 + inf.","1 + lower"):"1")+(val.espacios&&val.espacios.length?' · '+val.espacios.length:'')+'</b><small>'+(val.espacios&&val.espacios.length?tt("pisos · espacios","floors · rooms"):tt("pisos","floors"))+(val.piscina?' · '+tt("piscina","pool")+' '+ent(val.piscina)+' m²':'')+'</small></div>'+
     '</div>';
   const adv = (cfg.advertencias||[]).map(String).concat(val.adv);
   if(mal) adv.unshift(tt("Excede el 30 % en "+ent(val.excede)+" m². Pídele que la reduzca.",

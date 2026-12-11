@@ -10,9 +10,12 @@
    página. Sólo entra quien tenga sesión de administrador (JWT de Supabase Auth)
    y cada persona tiene un cupo diario; el proyecto entero tiene un tope mensual.
 
+   Norma de la propiedad horizontal (dic-2026): un solo piso hacia arriba, 6,00 m
+   con parapeto; piso inferior sólo en lotes que arrancan en ladera.
+
    Secretos / variables (Edge Functions → Secrets):
      ANTHROPIC_API_KEY_LAURELES  obligatoria (o ANTHROPIC_API_KEY)
-     LAURELES_IA_MODELO       opcional, por defecto "claude-sonnet-4-5"
+     LAURELES_IA_MODELO       opcional, por defecto "claude-sonnet-5-5" (claude-sonnet-4-5 se retiró el 30-nov-2026)
      LAURELES_IA_CUPO_DIA     opcional, llamadas por persona y día (40)
      LAURELES_IA_CUPO_MES     opcional, llamadas de todo el proyecto por mes (1500)
    SUPABASE_URL, SUPABASE_ANON_KEY y SUPABASE_SERVICE_ROLE_KEY las pone Supabase.
@@ -28,7 +31,7 @@ const CORS = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const MODELO = Deno.env.get("LAURELES_IA_MODELO") || "claude-sonnet-4-5";
+const MODELO = Deno.env.get("LAURELES_IA_MODELO") || "claude-sonnet-5-5";
 const CUPO_DIA = +(Deno.env.get("LAURELES_IA_CUPO_DIA") || 40);
 const CUPO_MES = +(Deno.env.get("LAURELES_IA_CUPO_MES") || 1500);
 
@@ -51,9 +54,9 @@ const HERRAMIENTA = {
             nombre: { type: "string", description: "Uso del bloque: social, alcobas, cocina, estudio, carport, terraza, piscina…" },
             u0: { type: "number" }, v0: { type: "number" },
             u1: { type: "number" }, v1: { type: "number" },
-            alto: { type: "number", description: "Altura libre en metros. 3,40 normal; hasta 5,00 en un solo bloque de doble altura. 0 para patio, deck y piscina." },
+            alto: { type: "number", description: "Altura del bloque en metros SIN el parapeto de 0,35 m. Toda la casa queda por debajo de 6,00 m sobre el piso de acceso, así que el máximo es 5,65. 3,40 a 4,00 normal; 5,00 a 5,65 sólo en el volumen social de doble altura. Piso inferior: 3,00. 0 para patio, deck y piscina." },
             clase: { type: "string", enum: ["muro", "porche", "patio", "deck", "piscina"] },
-            nivel: { type: "integer", enum: [1, 2], description: "1 = planta baja. 2 = piso alto, sólo encima de un bloque muro de nivel 1." },
+            nivel: { type: "integer", enum: [1, -1], description: "1 = el único piso sobre el acceso. -1 = piso inferior semienterrado ladera abajo: SÓLO si permite_piso_inferior es true, sólo clase muro y debajo de un bloque de nivel 1. Nunca hay pisos en altura." },
           },
         },
       },
@@ -68,7 +71,7 @@ const HERRAMIENTA = {
             nombre: { type: "string", description: "Rótulo: Sala, Comedor, Cocina, Alcoba principal, Alcoba 2, Baño 1, Vestier, Estudio, Ropas, Hall, Circulación…" },
             tipo: { type: "string", enum: ["sala", "comedor", "cocina", "alcoba_principal", "alcoba", "bano", "vestier", "estudio", "ropas", "circulacion", "hall", "deposito", "terraza_cubierta"] },
             u0: { type: "number" }, v0: { type: "number" }, u1: { type: "number" }, v1: { type: "number" },
-            nivel: { type: "integer", enum: [1, 2] },
+            nivel: { type: "integer", enum: [1, -1] },
           },
         },
       },
@@ -85,19 +88,30 @@ function sistema(f: Record<string, unknown>): string {
 REGLAS DEL PROYECTO (no negociables)
 - Área construible máxima = 30 % del área útil del lote. Cuenta como construida la suma de los bloques "muro" de todos los niveles más los bloques "porche" (carport y corredores cubiertos). Patio, deck y piscina no cuentan.
 - La casa va dentro de la ENVOLVENTE que ya cupo tras los aislamientos: un rectángulo de L (ancho, eje u) por Dc (fondo, eje v) metros. Coordenadas en metros reales: u de 0 a L, v de 0 a Dc. v = 0 es el borde hacia la vía (el antejardín ya está descontado); v crece hacia el fondo del lote.
-- Los bloques de un mismo nivel no se traslapan. Un bloque de nivel 2 va completamente encima de un bloque "muro" de nivel 1.
-- Alturas: 3,40 m normal; un solo bloque puede ir a 5,00 m (doble altura). Carport/porche 3,20 m.
+- UN SOLO PISO HACIA ARRIBA. Ninguna casa tiene pisos en altura: todo lo habitable va en el nivel de acceso (nivel 1). La edificación entera, con su parapeto de 0,35 m, no pasa de 6,00 m sobre el piso de acceso; o sea, alto máximo de un bloque = 5,65 m.
+- Alturas: 3,40 a 4,00 m en alcobas y servicios; el volumen social puede ir a doble altura, de 5,00 a 5,65 m. Carport/porche 3,20 m.
+- PISO INFERIOR (nivel -1): sólo si permite_piso_inferior es true (el lote arranca en pendiente y el análisis ya lo implanta en dos niveles escalonados ladera abajo, con la cota del piso inferior en cota_piso_inferior_msnm). Va semienterrado contra la ladera, debajo de bloques de nivel 1 (la cubierta del piso inferior es la terraza o el piso de arriba), mirando hacia el lado que baja y hacia la vista, con su fachada en piedra y vidrio. Alto 3,00 m. Sólo clase "muro". Si permite_piso_inferior es false, NO uses nivel -1 nunca.
+- Los bloques de un mismo nivel no se traslapan.
 - Piscina: si la piden, un rectángulo clase "piscina" entre 3×7 y 5×12 m, separada al menos 1,5 m de cualquier muro, con un "deck" alrededor si cabe.
 - ZONIFICACIÓN OBLIGATORIA: hacia la vía (v entre 0 y unos 6 m) van SOLAMENTE el carport/parqueadero y el acceso. La casa se desarrolla hacia el fondo. La piscina, el deck, las terrazas, el jacuzzi, la cabaña y la zona social van en la franja del fondo (v mayor que Dc/2), lo más lejos posible de la vía y mirando a la vista. Nunca pongas piscina, deck ni zona social en la mitad delantera de la envolvente.
-- Si el programa que pide el cliente no cabe en un piso dentro de la envolvente, propón DOS PISOS antes de recortar el programa (el 30 % cuenta la suma de los niveles). Sólo recorta si ni en dos pisos cabe, y di exactamente qué recortaste y por qué.
+- Si el programa no cabe en un piso dentro de la envolvente y el lote permite piso inferior, lleva alcobas secundarias, estudio o zona de juegos al nivel -1 (el 30 % cuenta la suma de los niveles). Si no lo permite, recorta y di exactamente qué recortaste y por qué. Si el cliente pide un segundo piso, explícale que la norma de Laureles no lo permite y ofrécele doble altura o piso inferior (si el lote lo permite).
 - Máximo 14 bloques. Prefiere pocas piezas claras a muchas pequeñas.
+
+LENGUAJE ARQUITECTÓNICO DE LAURELES (norma de la propiedad horizontal; organiza los bloques para que la fachada salga así):
+- Prismas puros de cubierta plana con alero delgado de acero negro; fuerte horizontalidad.
+- Un volumen social de doble altura (5,00 a 5,65 m), acristalado de piso a techo hacia el fondo y la vista, con perfilería de acero negro.
+- Volúmenes cerrados de concreto a la vista (tablilla) hacia la vía y los costados; paños de piedra del río en zócalos y en un volumen de servicio o de alcobas.
+- Carport como pérgola de lamas de madera sobre estructura de acero negro, al frente, con parqueo en adoquín-grama.
+- En lotes amplios, la casa se abre en pabellones de un piso unidos por un corredor, con patios y jardines entre ellos.
+- Sendero de acceso en losetas de concreto con juntas de grama; jardín tropical; guayacanes.
+- En el resumen nombra en una frase cómo queda la fachada con este lenguaje.
 
 PLANTA ESQUEMÁTICA (obligatoria): además de los bloques, reparte los ESPACIOS dentro de cada bloque "muro", como rectángulos en las mismas coordenadas (metros reales), que cubran el bloque completo sin traslaparse (una partición: cada punto del bloque pertenece a un solo espacio). Reglas:
 - Medidas mínimas: alcoba principal 3,6 × 3,6 m; alcoba 3,0 × 3,0 m; baño 1,6 × 2,4 m; vestier 1,6 × 2,0 m; cocina ancho ≥ 2,8 m; sala y comedor ancho ≥ 3,6 m; circulación entre 1,0 y 1,5 m de ancho (nunca más ancha: el resto es desperdicio); hall 2,0 × 2,0 m mínimo.
 - Toda alcoba abre a una circulación o al hall; todo baño toca su alcoba (los de alcoba) o una circulación (el social). Pon una circulación que toque todas las alcobas.
 - La alcoba principal lleva su baño y su vestier contiguos. Cada alcoba secundaria tiene un baño contiguo o comparte uno que toque la circulación.
 - Sala, comedor y cocina contiguos entre sí, hacia el fondo y la vista; baños, ropas y depósitos hacia el lado sin vista o interior. El hall toca el borde del bloque más cercano a la vía o al carport.
-- Un espacio nunca sale de su bloque ni cruza a otro bloque. El piso alto (nivel 2) se reparte igual dentro de sus bloques.
+- Un espacio nunca sale de su bloque ni cruza a otro bloque; cada espacio lleva el nivel de su bloque. El piso inferior (nivel -1) se reparte igual dentro de sus bloques.
 - Los rótulos van numerados cuando se repiten (Alcoba 2, Alcoba 3, Baño 2).
 - Si lo pedido no cabe en el 30 %, propón la mejor versión que sí cabe, di exactamente cuántos m² sobran y marca cabe=false.
 - Orientación: usa los rumbos que te doy. La vista principal del lote es hacia "${f.vista_hacia}". Pon la zona social y las alcobas principales mirando a esa vista cuando el cliente no diga otra cosa; el sol de la tarde entra por el occidente (4°28' N: el sol pasa casi por el cenit, las fachadas norte y sur reciben poco sol directo).
@@ -133,13 +147,13 @@ Deno.serve(async (req: Request) => {
     if (!eq) return json({ error: "Esta cuenta no es del equipo de Laureles." }, 403);
   }
 
-  /* --- cupos --- */
+  /* --- cupos (sólo las consultas de diseño; los renders llevan su propio cupo) --- */
   const sb = createClient(url, servicio);
   const hoy = new Date(); hoy.setUTCHours(0, 0, 0, 0);
   const mes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
   const [{ count: nDia }, { count: nMes }] = await Promise.all([
-    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).eq("usuario", usuario).gte("creado", hoy.toISOString()),
-    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).gte("creado", mes.toISOString()),
+    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).eq("usuario", usuario).like("modelo", "claude%").gte("creado", hoy.toISOString()),
+    sb.from("laureles_ia_uso").select("*", { count: "exact", head: true }).like("modelo", "claude%").gte("creado", mes.toISOString()),
   ]);
   if ((nDia ?? 0) >= CUPO_DIA) return json({ error: `Llegaste al cupo de ${CUPO_DIA} consultas por día.`, uso: { hoy: nDia, cupo_dia: CUPO_DIA } }, 429);
   if ((nMes ?? 0) >= CUPO_MES) return json({ error: `El proyecto llegó al tope de ${CUPO_MES} consultas este mes.`, uso: { mes: nMes, cupo_mes: CUPO_MES } }, 429);
@@ -165,42 +179,48 @@ Deno.serve(async (req: Request) => {
   }
   msgs.push({ role: "user", content: mensaje });
 
-  /* --- Anthropic --- */
+  /* --- Anthropic ---
+     Los modelos nuevos no dejan forzar la herramienta (tool_choice "tool"): se
+     ofrece con "auto" y, si la respuesta viene en prosa, se pide una vez más. */
   const t0 = Date.now();
-  let r: Response;
-  try {
-    r = await fetch("https://api.anthropic.com/v1/messages", {
+  const llamar = async (m: any[]) => {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({
-        model: MODELO, max_tokens: 4000, temperature: 0.3,
-        system: sistema(ficha),
-        tools: [HERRAMIENTA], tool_choice: { type: "tool", name: "configurar_casa" },
-        messages: msgs,
-      }),
+      body: JSON.stringify({ model: MODELO, max_tokens: 6000, system: sistema(ficha), tools: [HERRAMIENTA], tool_choice: { type: "auto" }, messages: m }),
     });
+    const j: any = await r.json().catch(() => ({}));
+    return { r, j };
+  };
+  let ent = 0, sal = 0, tu: any = null;
+  try {
+    let { r, j } = await llamar(msgs);
+    if (!r.ok) {
+      const msg = j?.error?.message || `${r.status} ${r.statusText}`;
+      await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: msg.slice(0, 300) });
+      return json({ error: "Anthropic respondió con error: " + msg }, 502);
+    }
+    ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0;
+    tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa");
+    if (!tu && Array.isArray(j.content)) {
+      const m2 = msgs.concat([{ role: "assistant", content: j.content }, { role: "user", content: "Entrega la propuesta usando la herramienta configurar_casa, con los bloques y los espacios." }]);
+      ({ r, j } = await llamar(m2));
+      if (r.ok) { ent += j.usage?.input_tokens || 0; sal += j.usage?.output_tokens || 0; tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa"); }
+    }
   } catch (e) {
     await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: "red: " + String(e).slice(0, 300) });
     return json({ error: "No se pudo llegar a la API de Anthropic." }, 502);
   }
-  const j: any = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const msg = j?.error?.message || `${r.status} ${r.statusText}`;
-    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, ok: false, error: msg.slice(0, 300) });
-    return json({ error: "Anthropic respondió con error: " + msg }, 502);
-  }
-  const uso = j.usage || {};
-  const tu = (j.content || []).find((c: any) => c.type === "tool_use" && c.name === "configurar_casa");
   if (!tu) {
-    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: uso.input_tokens || 0, tokens_salida: uso.output_tokens || 0, ok: false, error: "sin tool_use" });
-    return json({ error: "La respuesta no trajo una configuración." }, 502);
+    await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: false, error: "sin tool_use" });
+    return json({ error: "La respuesta no trajo una configuración. Intenta de nuevo con otras palabras." }, 502);
   }
-  await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: uso.input_tokens || 0, tokens_salida: uso.output_tokens || 0, ok: true });
+  await sb.from("laureles_ia_uso").insert({ usuario, correo, lote, modelo: MODELO, tokens_entrada: ent, tokens_salida: sal, ok: true });
 
   return json({
     config: tu.input,
     modelo: MODELO,
     ms: Date.now() - t0,
-    uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA, mes: (nMes ?? 0) + 1, cupo_mes: CUPO_MES, tokens_entrada: uso.input_tokens, tokens_salida: uso.output_tokens },
+    uso: { hoy: (nDia ?? 0) + 1, cupo_dia: CUPO_DIA, mes: (nMes ?? 0) + 1, cupo_mes: CUPO_MES, tokens_entrada: ent, tokens_salida: sal },
   });
 });
